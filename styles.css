@@ -210,6 +210,42 @@ svg { display: block; }
   transition: all 0.25s ease;
 }
 
+.mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text-soft);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.mode-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mode-toggle:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.mode-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+/* ---------- Preview mode (full-screen canvas) ---------- */
+
+body.preview-mode .site-header,
+body.preview-mode .sidebar,
+body.preview-mode .stage-top,
+body.preview-mode .stage-play,
+body.preview-mode .meters,
+body.preview-mode .transport,
+body.preview-mode .timeline-card,
+body.preview-mode .overlay-edit-layer,
+body.preview-mode .site-footer { display: none !important; }
+
+body.preview-mode .app { max-width: 100%; padding: 0; }
+body.preview-mode .workspace { display: block; }
+body.preview-mode .stage-column { width: 100%; }
+body.preview-mode .stage-card { border-radius: 0; box-shadow: none; border: none; background: #000; }
+body.preview-mode .stage-frame { width: 100vw !important; height: 100vh !important; max-width: none; max-height: none; aspect-ratio: auto !important; border-radius: 0; background: #000; }
+body.preview-mode #vizCanvas { width: 100%; height: 100%; }
+
 /* ---------- Layout ---------- */
 
 .app {

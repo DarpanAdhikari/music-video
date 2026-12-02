@@ -32,6 +32,8 @@
     volIcon: $("volIcon"),
     muteIcon: $("muteIcon"),
     fullscreenBtn: $("fullscreenBtn"),
+    modeToggle: $("modeToggle"),
+    modeToggleIcon: $("modeToggleIcon"),
     sourceBadge: $("sourceBadge"),
     fileMeta: $("fileMeta"),
     dropzone: $("dropzone"),
@@ -81,6 +83,7 @@
     ready: false,
     isPlaying: false,
     isExporting: false,
+    isPreviewMode: false,
     duration: 0,
     currentTime: 0,
     volume: 0.85,
@@ -1103,6 +1106,238 @@
     const fmt = recordingFormat();
     if (!fmt) { toast("Video recording is not supported in this browser.", "error"); return; }
 
+    // Try background worker first, fall back to real-time if not supported
+    const useWorker = typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined';
+    console.log('Export: useWorker=', useWorker, 'fmt=', fmt);
+    if (useWorker) {
+      try {
+        await startExportWorker(fmt);
+        return;
+      } catch (e) {
+        console.warn('Worker export failed, falling back to real-time:', e);
+        toast("Background render unavailable, using real-time export", "info");
+      }
+    }
+
+    // Original real-time export
+    await startExportRealtime(fmt);
+  }
+
+  async function startExportWorker(fmt) {
+    ensureAudio();
+    if (state.sourceType === "file") {
+      if (!mediaEl.src) { toast("Load a track first.", "error"); return; }
+      connectMediaSource();
+    }
+
+    pausePlayback();
+    seekTo(0);
+    clearResult();
+    state.exportFinalized = false;
+    state.discardExport = false;
+
+    // Prepare overlay data for worker
+    const overlayData = overlays ? overlays.overlays.map(ov => ({
+      id: ov.id,
+      type: ov.type,
+      url: ov.url,
+      start: ov.start,
+      end: ov.end,
+      full: ov.full,
+      x: ov.x,
+      y: ov.y,
+      scale: ov.scale,
+      rotation: ov.rotation,
+      opacity: ov.opacity,
+      fit: ov.fit,
+      visible: ov.visible,
+      naturalW: ov.naturalW,
+      naturalH: ov.naturalH,
+      duration: ov.duration
+    })) : [];
+
+    // Get canvas size
+    const aspectSize = (aspect) => {
+      if (aspect === "9:16") return { w: 720, h: 1280 };
+      if (aspect === "1:1") return { w: 1080, h: 1080 };
+      return { w: 1280, h: 720 };
+    };
+    const size = aspectSize(state.aspect);
+
+    // Create worker
+    const worker = new Worker('render-worker.js');
+    state.renderWorker = worker;
+
+    // Prepare config
+    const config = {
+      width: size.w,
+      height: size.h,
+      duration: state.duration,
+      overlays: overlayData,
+      visualizerSettings: {
+        style: state.style,
+        theme: state.theme,
+        intensity: state.intensity
+      },
+      mimeType: fmt.mime
+    };
+
+    // Handle worker messages
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        worker.terminate();
+        reject(new Error('Worker timeout'));
+      }, state.duration * 1000 * 2 + 30000); // 2x duration + 30s buffer
+
+      worker.onmessage = (e) => {
+        const { type, payload } = e.data;
+
+        switch (type) {
+          case 'ready':
+            sendAudioToWorker(worker).then(() => {
+              worker.postMessage({ type: 'start', payload: { startTime: 0, mimeType: fmt.mime } });
+            }).catch(err => {
+              console.error('Failed to send audio to worker:', err);
+              worker.postMessage({ type: 'start', payload: { startTime: 0, mimeType: fmt.mime } });
+            });
+            break;
+
+          case 'progress':
+            console.log('Worker progress:', payload);
+            updateWorkerExportProgress(payload);
+            break;
+
+          case 'complete':
+            console.log('Worker complete');
+            clearTimeout(timeout);
+            handleWorkerExportComplete(payload.blob, fmt.ext);
+            worker.terminate();
+            state.renderWorker = null;
+            resolve();
+            break;
+
+          case 'error':
+            console.error('Worker error:', payload.error);
+            clearTimeout(timeout);
+            worker.terminate();
+            state.renderWorker = null;
+            reject(new Error(payload.error));
+            break;
+        }
+      };
+
+      worker.onerror = (err) => {
+        console.error('Worker onerror:', err);
+        clearTimeout(timeout);
+        worker.terminate();
+        state.renderWorker = null;
+        reject(err);
+      };
+
+      // Initialize worker
+      console.log('Initializing worker with config:', config);
+      worker.postMessage({ type: 'init', payload: config });
+
+      // Show UI
+      state.isExporting = true;
+      state.exportStartedAt = performance.now();
+      document.body.classList.add("is-exporting");
+      dom.recBadge.classList.remove("hidden");
+      dom.recTime.textContent = "00:00";
+      dom.exportOverlay.classList.remove("hidden");
+      dom.exportProgressLabel.textContent = "Rendering in background";
+      dom.exportBar.style.width = "0%";
+      dom.exportProgressText.textContent = "0%";
+      dom.exportBtn.classList.add("recording");
+      dom.exportBtnLabel.textContent = "Cancel";
+      dom.exportHint.textContent = "Background render — you can continue editing";
+    });
+  }
+
+  async function sendAudioToWorker(worker) {
+    // Send audio buffer to worker
+    if (state.sourceType === "demo" && state.demoBuffer) {
+      // Send demo buffer
+      const buffer = state.demoBuffer;
+      const channelData = [];
+      for (let c = 0; c < buffer.numberOfChannels; c++) {
+        channelData.push(buffer.getChannelData(c));
+      }
+      worker.postMessage({
+        type: 'audio',
+        payload: {
+          sampleRate: buffer.sampleRate,
+          length: buffer.length,
+          numberOfChannels: buffer.numberOfChannels,
+          channelData
+        }
+      }, channelData.map(d => d.buffer)); // Transfer ownership
+      await new Promise(r => setTimeout(r, 10));
+    } else if (state.sourceType === "file" && mediaEl.src) {
+      // Decode uploaded file audio for worker
+      try {
+        const response = await fetch(mediaEl.src);
+        const arrayBuffer = await response.arrayBuffer();
+        const audioCtx = new AudioContext({ sampleRate: 48000 });
+        const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+
+        const channelData = [];
+        for (let c = 0; c < audioBuffer.numberOfChannels; c++) {
+          channelData.push(audioBuffer.getChannelData(c));
+        }
+        worker.postMessage({
+          type: 'audio',
+          payload: {
+            sampleRate: audioBuffer.sampleRate,
+            length: audioBuffer.length,
+            numberOfChannels: audioBuffer.numberOfChannels,
+            channelData
+          }
+        }, channelData.map(d => d.buffer));
+
+        await audioCtx.close();
+      } catch (e) {
+        console.warn('Failed to decode audio for worker, using mock:', e);
+        // Worker will use mock features
+      }
+    }
+  }
+
+  function updateWorkerExportProgress(payload) {
+    const pct = payload.progress || 0;
+    dom.exportBar.style.width = `${Math.round(pct * 100)}%`;
+    dom.exportProgressText.textContent = `${Math.round(pct * 100)}%`;
+    dom.recTime.textContent = formatTime(payload.elapsed || 0);
+  }
+
+  function handleWorkerExportComplete(blob, ext) {
+    state.isExporting = false;
+    state.isFinalizing = false;
+    document.body.classList.remove("is-exporting");
+    dom.recBadge.classList.add("hidden");
+    dom.exportOverlay.classList.add("hidden");
+    dom.exportBtn.classList.remove("recording");
+    updateExportSupportUI();
+
+    if (state.discardExport) return;
+
+    if (!blob || blob.size === 0) {
+      toast("No video data was captured. Try again.", "error");
+      return;
+    }
+
+    if (state.resultUrl) URL.revokeObjectURL(state.resultUrl);
+    state.resultUrl = URL.createObjectURL(blob);
+    const name = `${sanitizeName(state.trackTitle)}-${state.style}-${state.aspect.replace(":", "x")}.${ext}`;
+    dom.resultName.textContent = name;
+    dom.resultSize.textContent = formatBytes(blob.size);
+    dom.downloadLink.href = state.resultUrl;
+    dom.downloadLink.download = name;
+    dom.resultCard.classList.remove("hidden");
+    toast("Background render complete — ready to download", "success");
+  }
+
+  async function startExportRealtime(fmt) {
     ensureAudio();
     if (state.sourceType === "file") {
       if (!mediaEl.src) { toast("Load a track first.", "error"); return; }
@@ -1189,6 +1424,25 @@
 
   function stopExport(cancelled) {
     if (!state.isExporting) return;
+
+    // Handle worker export cancellation
+    if (state.renderWorker) {
+      state.renderWorker.postMessage({ type: 'stop' });
+      state.renderWorker.terminate();
+      state.renderWorker = null;
+      state.isExporting = false;
+      state.isFinalizing = false;
+      state.discardExport = true;
+      document.body.classList.remove("is-exporting");
+      dom.recBadge.classList.add("hidden");
+      dom.exportOverlay.classList.add("hidden");
+      dom.exportBtn.classList.remove("recording");
+      updateExportSupportUI();
+      if (cancelled) toast("Background render cancelled.", "info");
+      return;
+    }
+
+    // Original real-time export cancellation
     state.isExporting = false;
     state.isFinalizing = true;
     document.body.classList.remove("is-exporting");
@@ -1263,6 +1517,37 @@
     }
   }
 
+  function togglePreviewMode() {
+    const enabled = !state.isPreviewMode;
+    state.isPreviewMode = enabled;
+    document.body.classList.toggle("preview-mode", enabled);
+    dom.modeToggle.setAttribute("aria-pressed", String(enabled));
+    dom.modeToggle.setAttribute("aria-label", enabled ? "Switch to edit mode" : "Switch to preview mode");
+    dom.modeToggle.title = enabled ? "Edit mode (P)" : "Preview mode (P)";
+
+    if (enabled) {
+      // Enter preview: pause playback, seek to start, hide overlay edit layer
+      if (state.isPlaying) pausePlayback();
+      seekTo(0);
+      if (overlays) overlays.updateEditLayer();
+      toast("Preview mode — press P to return to editor", "info");
+    } else {
+      toast("Edit mode", "info");
+    }
+  }
+
+  // Keyboard shortcut for preview mode
+  const originalKeydown = window.onkeydown;
+  window.addEventListener("keydown", (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const tag = (event.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select" || event.target.isContentEditable) return;
+    if (event.key === "p" || event.key === "P") {
+      event.preventDefault();
+      togglePreviewMode();
+    }
+  });
+
   dom.playBtn.addEventListener("click", togglePlayback);
   dom.stagePlayBtn.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -1293,6 +1578,8 @@
   });
 
   dom.fullscreenBtn.addEventListener("click", toggleFullscreen);
+
+  dom.modeToggle.addEventListener("click", togglePreviewMode);
 
   dom.dropzone.addEventListener("click", () => dom.fileInput.click());
   dom.dropzone.addEventListener("keydown", (event) => {
