@@ -552,13 +552,21 @@ function startRender(config) {
     const dest = audioContext.createMediaStreamDestination();
     audioSource.connect(dest);
 
-    // Create MediaRecorder from canvas stream
-    const canvasStream = canvas.captureStream(30);
+    // Higher bitrate for better quality
+    const videoBitrate = (() => {
+      const pixels = width * height;
+      if (pixels >= 1920 * 1080) return 25000000;
+      if (pixels >= 1280 * 720) return 15000000;
+      return 10000000;
+    })();
+
+    // Create MediaRecorder from canvas stream at 60fps
+    const canvasStream = canvas.captureStream(60);
     dest.stream.getAudioTracks().forEach(track => canvasStream.addTrack(track));
 
     const mimeType = config.mimeType || 'video/webm;codecs=vp9,opus';
     try {
-      mediaRecorder = new MediaRecorder(canvasStream, { mimeType, videoBitsPerSecond: 8000000, audioBitsPerSecond: 160000 });
+      mediaRecorder = new MediaRecorder(canvasStream, { mimeType, videoBitsPerSecond: videoBitrate, audioBitsPerSecond: 256000 });
     } catch (e) {
       mediaRecorder = new MediaRecorder(canvasStream);
     }

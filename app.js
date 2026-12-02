@@ -1351,7 +1351,16 @@
     state.discardExport = false;
 
     try {
-      const canvasStream = dom.canvas.captureStream(30);
+      // Higher bitrate for better quality: 20 Mbps for 1080p equivalent at 30fps
+      // Scale based on resolution
+      const videoBitrate = (() => {
+        const pixels = dom.canvas.width * dom.canvas.height;
+        if (pixels >= 1920 * 1080) return 25000000;  // 25 Mbps for 1080p+
+        if (pixels >= 1280 * 720) return 15000000;   // 15 Mbps for 720p
+        return 10000000;                              // 10 Mbps for lower
+      })();
+
+      const canvasStream = dom.canvas.captureStream(60); // 60fps capture for smoother motion
       const dest = audio.ctx.createMediaStreamDestination();
       audio.analyser.connect(dest);
       dest.stream.getAudioTracks().forEach((track) => canvasStream.addTrack(track));
@@ -1362,8 +1371,8 @@
       try {
         recorder = new MediaRecorder(canvasStream, {
           mimeType: fmt.mime || undefined,
-          videoBitsPerSecond: 8000000,
-          audioBitsPerSecond: 160000
+          videoBitsPerSecond: videoBitrate,
+          audioBitsPerSecond: 256000 // Higher audio quality
         });
       } catch (e) {
         recorder = new MediaRecorder(canvasStream);
