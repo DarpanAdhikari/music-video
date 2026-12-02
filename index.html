@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#08060e" />
+  <title>Drp — Music Video Studio</title>
+  <meta name="description" content="Turn any song or video into a beat-reactive music video with image and video overlays, then download it as an MP4. Everything runs locally in your browser." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2308060e'/%3E%3Cg fill='%23ff7a59'%3E%3Crect x='6' y='13' width='3' height='10' rx='1.5'/%3E%3Crect x='11.5' y='8' width='3' height='15' rx='1.5'/%3E%3Crect x='17' y='11' width='3' height='12' rx='1.5'/%3E%3Crect x='22.5' y='6' width='3' height='17' rx='1.5'/%3E%3C/g%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-theme="sunset">
+  <div class="ambient" aria-hidden="true">
+    <div class="orb orb-a"></div>
+    <div class="orb orb-b"></div>
+    <div class="orb orb-c"></div>
+  </div>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#" aria-label="Drp home">
+        <span class="brand-mark" aria-hidden="true">
+          <span class="eq"><i></i><i></i><i></i><i></i></span>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">Drp</span>
+          <span class="brand-sub">Music Video Studio</span>
+        </span>
+      </a>
+      <div class="header-actions">
+        <span class="privacy-badge">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.4-2.9 8.3-7 10-4.1-1.7-7-5.6-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span>100% local</span>
+        </span>
+        <span id="sourceBadge" class="source-badge">Demo track</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="app">
+    <div class="workspace">
+      <section class="stage-column" aria-label="Visualizer">
+        <div class="stage-card">
+          <div class="stage-shell">
+            <div id="stageFrame" class="stage-frame" data-aspect="16:9">
+              <canvas id="vizCanvas" aria-label="Live music visualizer"></canvas>
+
+              <div id="overlayEditLayer" class="overlay-edit-layer hidden" aria-hidden="true">
+                <div id="ovBox" class="ov-box hidden">
+                  <span class="ov-box-label" id="ovBoxLabel"></span>
+                  <span class="ov-handle ov-handle-nw" data-handle="nw"></span>
+                  <span class="ov-handle ov-handle-ne" data-handle="ne"></span>
+                  <span class="ov-handle ov-handle-sw" data-handle="sw"></span>
+                  <span class="ov-handle ov-handle-se" data-handle="se"></span>
+                  <span class="ov-rotate" data-handle="rotate" title="Rotate"></span>
+                </div>
+              </div>
+
+              <div class="stage-top">
+                <div class="track-pill">
+                  <span class="live-dot" aria-hidden="true"></span>
+                  <span class="track-pill-text">
+                    <strong id="stageTitle">Midnight Groove</strong>
+                    <span id="stageSubtitle">Built-in demo</span>
+                  </span>
+                </div>
+                <div class="stage-badges">
+                  <span id="formatBadge" class="format-badge">16:9</span>
+                  <span id="recBadge" class="rec-badge hidden"><span class="rec-dot"></span>REC <span id="recTime">00:00</span></span>
+                </div>
+              </div>
+
+              <button id="stagePlayBtn" class="stage-play" type="button" aria-label="Play">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+              </button>
+
+              <div id="dropOverlay" class="drop-overlay hidden">
+                <div class="drop-overlay-inner">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+                  <strong>Drop your audio or video</strong>
+                  <span>Your visual replaces the original footage.</span>
+                </div>
+              </div>
+
+              <div id="exportOverlay" class="export-overlay hidden">
+                <div class="export-overlay-inner">
+                  <div class="export-overlay-row">
+                    <span id="exportProgressLabel">Rendering video</span>
+                    <span id="exportProgressText">0%</span>
+                  </div>
+                  <div class="export-bar"><span id="exportBar"></span></div>
+                  <span class="export-note">Keep this tab visible for a smooth export</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="meters" aria-hidden="true">
+          <div class="meter"><span>Bass</span><div class="meter-track"><i id="meterBass"></i></div></div>
+          <div class="meter"><span>Low</span><div class="meter-track"><i id="meterLow"></i></div></div>
+          <div class="meter"><span>Mid</span><div class="meter-track"><i id="meterMid"></i></div></div>
+          <div class="meter"><span>High</span><div class="meter-track"><i id="meterHigh"></i></div></div>
+        </div>
+
+        <div class="transport">
+          <button id="playBtn" class="play-btn" type="button" aria-label="Play">
+            <svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="pauseIcon" class="hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+          </button>
+          <span id="currentTime" class="time">00:00</span>
+          <input id="seek" class="range seek" type="range" min="0" max="100" step="0.01" value="0" aria-label="Seek" />
+          <span id="duration" class="time">00:00</span>
+          <div class="volume">
+            <button id="muteBtn" class="icon-btn" type="button" aria-label="Mute">
+              <svg id="volIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="vol-wave" d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg>
+              <svg id="muteIcon" class="hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9l5 6m0-6l-5 6"/></svg>
+            </button>
+            <input id="volume" class="range volume-range" type="range" min="0" max="1" step="0.01" value="0.85" aria-label="Volume" />
+          </div>
+          <button id="fullscreenBtn" class="icon-btn" type="button" aria-label="Fullscreen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+          </button>
+        </div>
+
+        <section class="timeline-card" aria-label="Timeline">
+          <div class="timeline-head">
+            <div class="timeline-title">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
+              <span>Timeline</span>
+            </div>
+            <span id="timelineStatus" class="muted">No overlays</span>
+          </div>
+          <div id="timelineScroll" class="timeline-scroll">
+            <div class="tl-row tl-ruler-row">
+              <span class="tl-label tl-label-head">Time</span>
+              <div id="tlRuler" class="tl-ruler" aria-label="Timeline ruler"></div>
+            </div>
+            <div class="tl-row tl-audio-row">
+              <span class="tl-label">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                <span class="tl-label-text">Audio</span>
+              </span>
+              <div id="tlAudioLane" class="tl-lane">
+                <div id="tlAudioClip" class="tl-audio-clip"></div>
+              </div>
+            </div>
+            <div id="overlayTracks"></div>
+            <div id="tlEmpty" class="tl-row tl-empty-row">
+              <span class="tl-label">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.2"/></svg>
+                <span class="tl-label-text">Overlay</span>
+              </span>
+              <button id="tlEmptyLane" class="tl-lane tl-empty-lane" type="button">Add an image or video to this timeline</button>
+            </div>
+            <div id="tlPlayhead" class="tl-playhead is-hidden"></div>
+          </div>
+        </section>
+      </section>
+
+      <aside class="sidebar" aria-label="Studio controls">
+        <section class="card">
+          <div class="card-head"><h2>Your track</h2><span id="fileMeta" class="muted">Demo</span></div>
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload audio or video">
+            <span class="dropzone-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+            </span>
+            <strong>Drop audio or video</strong>
+            <span class="dropzone-sub">or <u>browse files</u></span>
+            <span class="dropzone-formats">MP3 · WAV · FLAC · M4A · MP4 · MOV · WEBM</span>
+            <input id="fileInput" type="file" accept="audio/*,video/*,.mp3,.wav,.ogg,.oga,.flac,.m4a,.aac,.opus,.weba,.mp4,.m4v,.mov,.webm,.mkv" hidden />
+          </div>
+          <div id="trackCard" class="track-card hidden">
+            <div id="coverArt" class="cover-art"><span id="coverInitial">M</span></div>
+            <div class="track-info">
+              <strong id="trackTitle">Midnight Groove</strong>
+              <span id="trackArtist">Drp demo</span>
+              <span id="trackDetails" class="muted">Synthesized in your browser</span>
+            </div>
+            <button id="replaceBtn" class="ghost-btn" type="button">Replace</button>
+          </div>
+          <p class="hint">Video uploads are supported — only the audio drives the animation.</p>
+          <button id="demoBtn" class="link-btn hidden" type="button">Use the demo track</button>
+        </section>
+
+        <section class="card layers-card">
+          <div class="card-head"><h2>Overlays</h2><span id="overlayCount" class="muted">0 layers</span></div>
+          <button id="addOverlayBtn" class="add-overlay-btn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Add image or video</span>
+          </button>
+          <input id="overlayInput" type="file" accept="image/*,video/*,.png,.jpg,.jpeg,.webp,.gif,.avif,.bmp,.svg,.mp4,.m4v,.mov,.webm,.mkv,.ogv" multiple hidden />
+
+          <div id="overlayList" class="overlay-list"></div>
+
+          <div id="overlayEditor" class="overlay-editor hidden">
+            <div class="overlay-editor-head">
+              <strong id="ovEditorName">Overlay</strong>
+              <span id="ovEditorType" class="mini-badge">Image</span>
+            </div>
+            <div class="ov-row">
+              <label class="check-row" for="ovFull"><input id="ovFull" type="checkbox" /> Full timeline</label>
+              <button id="ovReset" class="ghost-btn" type="button">Reset layout</button>
+            </div>
+            <div class="ov-time-row">
+              <label for="ovStart">Start (s)<input id="ovStart" class="num-input" type="number" min="0" step="0.1" value="0" /></label>
+              <label for="ovEnd">End (s)<input id="ovEnd" class="num-input" type="number" min="0" step="0.1" value="0" /></label>
+            </div>
+            <div class="ov-fit-row">
+              <span>Fit</span>
+              <div id="ovFitGroup" class="segmented segmented-sm">
+                <button class="active" type="button" data-fit="cover">Cover</button>
+                <button type="button" data-fit="contain">Contain</button>
+              </div>
+            </div>
+            <label class="range-row" for="ovOpacity"><span>Opacity <b id="ovOpacityValue">100%</b></span><input id="ovOpacity" class="range" type="range" min="0.05" max="1" step="0.01" value="1" /></label>
+            <label class="range-row" for="ovScale"><span>Scale <b id="ovScaleValue">100%</b></span><input id="ovScale" class="range" type="range" min="0.1" max="3" step="0.01" value="1" /></label>
+            <label class="range-row" for="ovRotation"><span>Rotation <b id="ovRotationValue">0°</b></span><input id="ovRotation" class="range" type="range" min="-180" max="180" step="1" value="0" /></label>
+            <div class="ov-actions">
+              <button id="ovForward" class="ghost-btn" type="button">Bring forward</button>
+              <button id="ovBackward" class="ghost-btn" type="button">Send back</button>
+              <button id="ovRemove" class="ghost-btn danger" type="button">Remove</button>
+            </div>
+            <p class="hint">Drag the overlay on the preview to move it. Drag a corner to resize, or the top handle to rotate. Video overlays play muted.</p>
+          </div>
+          <p class="hint">Overlays are baked into the export. They stay in this browser session.</p>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Visual style</h2><span id="styleName" class="muted">Aurora</span></div>
+          <div id="styleGrid" class="style-grid">
+            <button class="style-btn active" type="button" data-style="aurora" title="Flowing silk ribbons">
+              <svg viewBox="0 0 24 24"><path d="M3 8c3 0 3 4 6 4s3-4 6-4 3 4 6 4"/><path d="M3 14c3 0 3 4 6 4s3-4 6-4 3 4 6 4"/></svg><span>Aurora</span>
+            </button>
+            <button class="style-btn" type="button" data-style="spectrum" title="Circular spectrum">
+              <svg viewBox="0 0 24 24"><path d="M5 14v4M9 9v9M13 5v13M17 10v8M21 13v5"/></svg><span>Spectrum</span>
+            </button>
+            <button class="style-btn" type="button" data-style="particles" title="Beat-reactive particle bloom">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.2"/><circle cx="5" cy="7" r="1.2"/><circle cx="19" cy="6" r="1.4"/><circle cx="18" cy="18" r="1.1"/><circle cx="6" cy="18" r="1.5"/><path d="M12 12L5 7m7 5l7-6m-7 6l6 6m-6-6l-6 6"/></svg><span>Particles</span>
+            </button>
+            <button class="style-btn" type="button" data-style="orbit" title="Cosmic orbits">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5"/><ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(-28 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(32 12 12)"/></svg><span>Orbit</span>
+            </button>
+            <button class="style-btn" type="button" data-style="warp" title="Hyperspace starfield">
+              <svg viewBox="0 0 24 24"><path d="M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3"/></svg><span>Warp</span>
+            </button>
+            <button class="style-btn" type="button" data-style="retro" title="Synthwave horizon">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M3 15h18M6 15l-2 5M18 15l2 5M12 15v5M8.5 15l-1 5M15.5 15l1 5"/></svg><span>Retro</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Mood</h2><span id="themeName" class="muted">Sunset</span></div>
+          <div id="themeRow" class="theme-row">
+            <button class="theme-btn active" type="button" data-theme="sunset" title="Sunset" aria-label="Sunset theme"></button>
+            <button class="theme-btn" type="button" data-theme="ocean" title="Ocean" aria-label="Ocean theme"></button>
+            <button class="theme-btn" type="button" data-theme="neon" title="Neon" aria-label="Neon theme"></button>
+            <button class="theme-btn" type="button" data-theme="ember" title="Ember" aria-label="Ember theme"></button>
+            <button class="theme-btn" type="button" data-theme="mono" title="Mono" aria-label="Mono theme"></button>
+          </div>
+          <label class="range-row" for="intensity">
+            <span>Motion intensity <b id="intensityValue">1.0×</b></span>
+            <input id="intensity" class="range" type="range" min="0.4" max="1.6" step="0.05" value="1" />
+          </label>
+        </section>
+
+        <section class="card export-card">
+          <div class="card-head"><h2>Export video</h2><span id="exportFormatBadge" class="mini-badge">MP4</span></div>
+          <div id="aspectGroup" class="segmented">
+            <button class="active" type="button" data-aspect="16:9">16:9<small>YouTube</small></button>
+            <button type="button" data-aspect="9:16">9:16<small>Reels</small></button>
+            <button type="button" data-aspect="1:1">1:1<small>Square</small></button>
+          </div>
+          <button id="exportBtn" class="primary-btn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0-4-4m4 4 4-4M4 20h16"/></svg>
+            <span id="exportBtnLabel">Export MP4</span>
+          </button>
+          <p id="exportHint" class="hint">Records the full track with audio in real time.</p>
+          <div id="resultCard" class="result-card hidden">
+            <div class="result-info"><strong id="resultName">drp-video.mp4</strong><span id="resultSize" class="muted">0 MB</span></div>
+            <a id="downloadLink" class="download-btn" download>Download</a>
+            <button id="discardBtn" class="ghost-btn" type="button">Discard</button>
+          </div>
+          <p class="hint">MP4 with H.264 video where supported. Older browsers fall back to WebM.</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <span>© <span id="copyrightYear">2026</span> Drp · <a href="https://darpanadhikari.com.np" target="_blank" rel="noopener">darpanadhikari.com.np</a></span>
+    <span class="footer-note">Music video studio · everything runs locally</span>
+  </footer>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite">
+    <span id="toastMsg"></span>
+    <button id="toastClose" type="button" aria-label="Dismiss">×</button>
+  </div>
+
+  <video id="mediaEl" class="media-hidden" playsinline preload="metadata"></video>
+  <div id="overlayMedia" class="media-hidden" aria-hidden="true"></div>
+
+  <script src="visualizer.js"></script>
+  <script src="overlays.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

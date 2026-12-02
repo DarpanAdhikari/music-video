@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Do Life With You — Music Visualizer & Lyric Video Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #0b0713;
+      --rose-glow: #fb7185;
+      --amber-glow: #f59e0b;
+      --indigo-glow: #6366f1;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-deep);
+      color: #fff8f5;
+      overflow-x: hidden;
+      margin: 0;
+    }
+
+    .font-lyric {
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+
+    /* Custom subtle scrollbars for lyric list */
+    .lyric-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .lyric-scroll::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 9999px;
+    }
+    .lyric-scroll::-webkit-scrollbar-thumb {
+      background: rgba(251, 113, 133, 0.35);
+      border-radius: 9999px;
+    }
+    .lyric-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(251, 113, 133, 0.6);
+    }
+
+    @keyframes pulseRecord {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.7);
+      }
+      50% {
+        box-shadow: 0 0 0 10px rgba(244, 63, 94, 0);
+      }
+    }
+
+    .recording-pulse {
+      animation: pulseRecord 1.6s infinite;
+    }
+
+    /* Custom range slider */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.14);
+      height: 6px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #fb7185, #f59e0b);
+      cursor: pointer;
+      box-shadow: 0 0 12px rgba(251, 113, 133, 0.65);
+      border: 2px solid #fff;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#0b0713] text-rose-50 selection:bg-rose-500/30 selection:text-white">
+  <!-- Ambient Background Radial Glows -->
+  <div class="pointer-events-none fixed inset-0 overflow-hidden z-0">
+    <div class="absolute -top-32 -left-24 w-96 h-96 rounded-full bg-rose-500/15 blur-3xl"></div>
+    <div class="absolute top-1/3 -right-24 w-96 h-96 rounded-full bg-amber-500/15 blur-3xl"></div>
+    <div class="absolute -bottom-32 left-1/3 w-[28rem] h-[28rem] rounded-full bg-indigo-600/20 blur-3xl"></div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="relative z-10 border-b border-white/10 bg-[#120b20]/80 backdrop-blur-xl px-4 sm:px-6 py-3.5">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-rose-500 via-amber-400 to-indigo-500 flex items-center justify-center shadow-lg shadow-rose-500/25">
+          <!-- Heart + Wave Icon -->
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-7-4.4-9.5-9C.6 8.5 2.9 4.5 7 4.5c2.1 0 3.8 1.1 5 2.6 1.2-1.5 2.9-2.6 5-2.6 4.1 0 6.4 4 4.5 7.5-2.5 4.6-9.5 9-9.5 9z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">Do Life With You</h1>
+            <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-400/25">
+              Pop / Smooth R&amp;B
+            </span>
+          </div>
+          <p class="text-xs text-rose-200/70">Interactive Music Visualizer &amp; Lyric Video Studio</p>
+        </div>
+      </div>
+
+      <!-- Audio Source Badge & Status Toast -->
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <span id="audioModeBadge" class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-400/25">
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          Groove Synth Demo Ready
+        </span>
+        <span id="recordStatusBadge" class="hidden inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-rose-600/25 text-rose-200 border border-rose-500/40 recording-pulse">
+          <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+          REC <span id="recordTimer">00:00</span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Notification Banner (replaces alert/confirm) -->
+  <div id="toastBanner" class="relative z-20 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-3 hidden">
+    <div id="toastInner" class="rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-medium flex items-center justify-between gap-3 border backdrop-blur-md">
+      <span id="toastMessage"></span>
+      <button id="toastClose" type="button" class="text-white/70 hover:text-white p-1 rounded-lg transition" aria-label="Dismiss message">✕</button>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-6 flex flex-col gap-5">
+    <!-- Clean Studio Control Bar -->
+    <section aria-label="Studio Controls" class="rounded-3xl bg-[#160e26]/85 border border-white/10 backdrop-blur-xl p-3.5 sm:p-4 shadow-2xl">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- Left Group: Play/Pause + Upload Audio -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="playPauseBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-rose-500 via-rose-500 to-amber-500 hover:brightness-110 active:scale-[0.99] text-white font-semibold text-sm shadow-lg shadow-rose-500/30 transition cursor-pointer">
+            <svg id="playIcon" class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+            <svg id="pauseIcon" class="w-4 h-4 fill-current hidden" viewBox="0 0 24 24">
+              <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
+            </svg>
+            <span id="playPauseLabel">Play</span>
+          </button>
+
+          <label for="audioFileInput" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white/8 hover:bg-white/14 border border-white/12 text-rose-100 font-medium text-sm transition cursor-pointer">
+            <svg class="w-4 h-4 text-amber-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
+            </svg>
+            <span id="uploadBtnText">Upload Audio</span>
+          </label>
+          <input id="audioFileInput" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.webm" class="hidden" />
+
+          <button id="switchDemoBtn" type="button" class="hidden inline-flex items-center gap-1.5 px-3 py-2.5 rounded-2xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-indigo-200 text-xs font-medium transition cursor-pointer" title="Switch back to built-in R&B groove synth">
+            <span>Use Demo Synth</span>
+          </button>
+        </div>
+
+        <!-- Middle Group: Line Style & Aspect Ratio -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <!-- Line Style Selector -->
+          <div class="flex items-center gap-1.5 bg-black/30 p-1 rounded-2xl border border-white/10">
+            <span class="text-[11px] uppercase tracking-wider text-rose-200/60 font-semibold pl-2 pr-1">Lines</span>
+            <button type="button" data-line-style="ribbons" class="line-style-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/25 text-white border border-rose-400/40 transition cursor-pointer">
+              Ribbons
+            </button>
+            <button type="button" data-line-style="waves" class="line-style-btn px-3 py-1.5 rounded-xl text-xs font-medium text-rose-200/75 hover:text-white transition cursor-pointer">
+              Harmonics
+            </button>
+            <button type="button" data-line-style="heartbeat" class="line-style-btn px-3 py-1.5 rounded-xl text-xs font-medium text-rose-200/75 hover:text-white transition cursor-pointer">
+              Pulse Strings
+            </button>
+          </div>
+
+          <!-- Aspect Ratio Selector -->
+          <div class="flex items-center gap-1.5 bg-black/30 p-1 rounded-2xl border border-white/10">
+            <span class="text-[11px] uppercase tracking-wider text-rose-200/60 font-semibold pl-2 pr-1">Format</span>
+            <button type="button" data-aspect="16:9" class="aspect-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/25 text-amber-100 border border-amber-400/40 transition cursor-pointer">
+              16:9
+            </button>
+            <button type="button" data-aspect="9:16" class="aspect-btn px-3 py-1.5 rounded-xl text-xs font-medium text-rose-200/75 hover:text-white transition cursor-pointer">
+              9:16 Reels
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Group: Record / Download Video -->
+        <div class="flex items-center gap-2.5">
+          <button id="recordBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-rose-600/20 hover:bg-rose-600/35 border border-rose-400/40 text-rose-100 font-semibold text-sm transition cursor-pointer">
+            <span id="recordDot" class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+            <span id="recordBtnLabel">Record Video</span>
+          </button>
+
+          <a id="downloadLink" class="hidden inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold text-sm transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" />
+            </svg>
+            <span>Download .WEBM</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Timeline / Scrubber Row -->
+      <div class="mt-3.5 pt-3 border-t border-white/10 flex items-center gap-3">
+        <span id="currentTimeLabel" class="text-xs font-mono text-rose-200/80 w-11 text-right">00:00</span>
+        <input id="timelineSlider" type="range" min="0" max="100" value="0" step="0.1" class="studio-slider flex-1" aria-label="Playback timeline" />
+        <span id="durationLabel" class="text-xs font-mono text-rose-200/60 w-11">03:12</span>
+
+        <!-- Lyric Overlay Toggle on Canvas -->
+        <label class="hidden sm:inline-flex items-center gap-2 text-xs text-rose-200/80 ml-2 cursor-pointer select-none">
+          <input id="canvasLyricsToggle" type="checkbox" checked class="accent-rose-500 rounded cursor-pointer" />
+          <span>Lyrics on Video</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Visualizer Stage + Synced Lyric Panel -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+      <!-- Live Canvas Visualizer Container -->
+      <div class="lg:col-span-7 xl:col-span-8 flex flex-col">
+        <div id="canvasWrapper" class="relative w-full rounded-3xl overflow-hidden border border-white/12 bg-[#090512] shadow-2xl flex items-center justify-center min-h-[360px] sm:min-h-[460px] transition-all duration-300">
+          <!-- Aspect frame container inside wrapper -->
+          <div id="aspectFrame" class="relative w-full h-full flex items-center justify-center transition-all duration-300">
+            <canvas id="visualizerCanvas" class="w-full h-full block"></canvas>
+
+            <!-- Subtle Top-Left Track Info Pill inside Canvas Preview -->
+            <div class="pointer-events-none absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2">
+              <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/45 backdrop-blur-md border border-white/10 text-[11px] sm:text-xs text-rose-100/90">
+                <span class="w-2 h-2 rounded-full bg-gradient-to-r from-rose-400 to-amber-300"></span>
+                <span class="font-medium truncate max-w-[180px] sm:max-w-[260px]" id="canvasTrackTitle">Do Life With You — Groovy R&amp;B Demo</span>
+              </div>
+              <div id="canvasFormatBadge" class="px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/10 text-[11px] font-mono text-amber-200/90">
+                16:9
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Frequency Energy Meters -->
+        <div class="mt-3 grid grid-cols-3 gap-2.5">
+          <div class="rounded-2xl bg-[#150d24]/80 border border-white/8 px-3.5 py-2.5 flex items-center justify-between">
+            <span class="text-xs text-rose-200/70 font-medium">Bass Pulse</span>
+            <div class="w-20 sm:w-28 h-2 rounded-full bg-white/10 overflow-hidden">
+              <div id="bassMeter" class="h-full w-1/4 rounded-full bg-gradient-to-r from-rose-500 to-amber-400 transition-all duration-75"></div>
+            </div>
+          </div>
+          <div class="rounded-2xl bg-[#150d24]/80 border border-white/8 px-3.5 py-2.5 flex items-center justify-between">
+            <span class="text-xs text-rose-200/70 font-medium">Warm Mids</span>
+            <div class="w-20 sm:w-28 h-2 rounded-full bg-white/10 overflow-hidden">
+              <div id="midMeter" class="h-full w-1/3 rounded-full bg-gradient-to-r from-amber-400 to-rose-300 transition-all duration-75"></div>
+            </div>
+          </div>
+          <div class="rounded-2xl bg-[#150d24]/80 border border-white/8 px-3.5 py-2.5 flex items-center justify-between">
+            <span class="text-xs text-rose-200/70 font-medium">Shimmer Highs</span>
+            <div class="w-20 sm:w-28 h-2 rounded-full bg-white/10 overflow-hidden">
+              <div id="highMeter" class="h-full w-1/5 rounded-full bg-gradient-to-r from-indigo-400 to-rose-400 transition-all duration-75"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Synced / Clickable Lyric Script Panel -->
+      <aside class="lg:col-span-5 xl:col-span-4 rounded-3xl bg-[#160e26]/85 border border-white/10 backdrop-blur-xl flex flex-col max-h-[540px] lg:max-h-[560px] shadow-2xl">
+        <div class="p-4 border-b border-white/10 flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-white tracking-tight">Synced Lyric Script</h2>
+            <p class="text-xs text-rose-200/65">Click any line to jump &amp; sync the moment</p>
+          </div>
+          <button id="autoScrollToggle" type="button" class="px-2.5 py-1 rounded-xl text-xs font-medium bg-rose-500/20 text-rose-200 border border-rose-400/30 hover:bg-rose-500/30 transition cursor-pointer">
+            Auto-Scroll: ON
+          </button>
+        </div>
+
+        <div id="lyricList" class="lyric-scroll flex-1 overflow-y-auto p-3 space-y-1.5">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <!-- Hidden Audio Element for Uploaded Audio Files -->
+  <audio id="uploadedAudio" crossorigin="anonymous" preload="metadata"></audio>
+
+  <script>
+    /**
+     * "Do Life With You" — Music Visualizer & Lyric Video Studio
+     * Self-contained single-file implementation featuring:
+     * 1. Uploaded audio file playback + Web Audio API AnalyserNode real-time FFT reactivity
+     * 2. Built-in synthesized Smooth Pop / R&B groove engine when no file is uploaded
+     * 3. Multi-style animated wave lines, glowing ribbons, aura rings, and floating couple hearts/motes
+     * 4. Synced & clickable lyric timeline with live canvas lyric rendering
+     * 5. HTML5 Canvas captureStream() + MediaRecorder .webm video export with 16:9 and 9:16 presets
+     */
+
+    // =========================================================================
+    // 1. SONG LYRICS & TIMELINE DATA ("Do Life With You")
+    // =========================================================================
+    const LYRICS_DATA = [
+      { time: 0.0, section: "INTRO", text: "Hey, tell me something..." },
+      { time: 4.5, section: "INTRO", text: "When I finally see you," },
+      { time: 8.0, section: "INTRO", text: "Are we gonna talk?" },
+      { time: 11.5, section: "INTRO", text: "Or just hold each other" },
+      { time: 15.0, section: "INTRO", text: "And forget the world?" },
+      { time: 19.0, section: "INTRO", text: "Yeah... I think I know." },
+
+      { time: 23.5, section: "VERSE 1", text: "Got a little space right here by my side," },
+      { time: 27.5, section: "VERSE 1", text: "Got a thousand plans that we haven't tried." },
+      { time: 31.5, section: "VERSE 1", text: "Two cups waiting on the kitchen shelf," },
+      { time: 35.5, section: "VERSE 1", text: "Funny how I keep saving one for someone else." },
+      { time: 40.0, section: "VERSE 1", text: "I can picture you stealing my shirt," },
+      { time: 44.0, section: "VERSE 1", text: "Laughing at me when I act like a jerk." },
+      { time: 48.0, section: "VERSE 1", text: "Nothing fancy, nothing brand new," },
+      { time: 52.0, section: "VERSE 1", text: "Just a regular day made better with you." },
+
+      { time: 56.5, section: "PRE-CHORUS", text: "And I know, I know," },
+      { time: 59.5, section: "PRE-CHORUS", text: "We've got miles to go." },
+      { time: 62.5, section: "PRE-CHORUS", text: "Before the waiting fades away," },
+      { time: 65.5, section: "PRE-CHORUS", text: "There's just one thing I gotta say..." },
+
+      { time: 69.0, section: "CHORUS", text: "I wanna do life with you," },
+      { time: 73.0, section: "CHORUS", text: "Not just talk the whole night through." },
+      { time: 77.0, section: "CHORUS", text: "I wanna hold you when the rain comes down," },
+      { time: 81.0, section: "CHORUS", text: "Dance with you in an empty town." },
+      { time: 85.0, section: "CHORUS", text: "I wanna laugh until we can't breathe," },
+      { time: 89.0, section: "CHORUS", text: "Have your favorite song on repeat." },
+      { time: 93.0, section: "CHORUS", text: "No more dreaming of what we could do," },
+      { time: 97.0, section: "CHORUS", text: "I wanna make those memories with you." },
+      { time: 101.0, section: "CHORUS", text: "Oh-oh, with you, I wanna do life with you." },
+
+      { time: 105.5, section: "VERSE 2", text: "I wanna argue over what to eat," },
+      { time: 109.5, section: "VERSE 2", text: "Then order the same thing from down the street." },
+      { time: 113.5, section: "VERSE 2", text: "You say I'm wrong, I say you're right," },
+      { time: 117.5, section: "VERSE 2", text: "Stealing little kisses at every red light." },
+      { time: 121.5, section: "VERSE 2", text: "I wanna know how you take your tea," },
+      { time: 125.5, section: "VERSE 2", text: "What makes you smile when you're half asleep." },
+      { time: 129.5, section: "VERSE 2", text: "All those quiet things nobody sees," },
+      { time: 133.5, section: "VERSE 2", text: "That's the kind of love I wanna keep." },
+
+      { time: 138.0, section: "POST-CHORUS", text: "No big stage, no spotlight shine," },
+      { time: 142.0, section: "POST-CHORUS", text: "Just your hand slipping right into mine." },
+      { time: 146.0, section: "POST-CHORUS", text: "Yeah, when the whole world moves too fast," },
+      { time: 150.0, section: "POST-CHORUS", text: "I'll make this moment last and last." },
+
+      { time: 154.5, section: "BRIDGE", text: "Maybe the best part won't be the kiss," },
+      { time: 158.5, section: "BRIDGE", text: "Or the first night that we don't wanna miss." },
+      { time: 162.5, section: "BRIDGE", text: "Maybe it's a slow Sunday afternoon," },
+      { time: 166.5, section: "BRIDGE", text: "Coffee getting cold, just me and you." },
+      { time: 170.5, section: "BRIDGE", text: "And I'll look at you and realize," },
+      { time: 174.5, section: "BRIDGE", text: "Every single wait was worth the time." },
+
+      { time: 179.0, section: "FINAL CHORUS", text: "I wanna do life with you," },
+      { time: 183.0, section: "FINAL CHORUS", text: "Not just talk the whole night through." },
+      { time: 187.0, section: "FINAL CHORUS", text: "I wanna hold you when the rain comes down," },
+      { time: 191.0, section: "FINAL CHORUS", text: "Dance with you in an empty town." },
+
+      { time: 195.5, section: "OUTRO", text: "Not just a call... Not just a screen..." },
+      { time: 199.5, section: "OUTRO", text: "Just you, right here, living this dream." },
+      { time: 203.5, section: "OUTRO", text: "Yeah, right here with you." }
+    ];
+
+    const DEFAULT_TRACK_DURATION = 208; // ~3:28 full arrangement length
+
+    // =========================================================================
+    // 2. APPLICATION STATE & DOM REFERENCES
+    // =========================================================================
+    const state = {
+      isPlaying: false,
+      audioSourceType: "demo", // "demo" | "file"
+      trackTitle: "Do Life With You — Groovy R&B Demo",
+      duration: DEFAULT_TRACK_DURATION,
+      currentTime: 0,
+      lineStyle: "ribbons", // "ribbons" | "waves" | "heartbeat"
+      aspectRatio: "16:9", // "16:9" | "9:16"
+      showCanvasLyrics: true,
+      autoScrollLyrics: true,
+      activeLyricIndex: 0,
+      isRecording: false,
+      recordStartTime: 0,
+      mediaRecorder: null,
+      recordedChunks: [],
+      recordedBlobUrl: null,
+      // Smoothed audio energy values [0..1]
+      bassEnergy: 0.25,
+      midEnergy: 0.2,
+      highEnergy: 0.15,
+      beatPulse: 0
+    };
+
+    const canvas = document.getElementById("visualizerCanvas");
+    const ctx = canvas.getContext("2d");
+    const aspectFrame = document.getElementById("aspectFrame");
+    const canvasWrapper = document.getElementById("canvasWrapper");
+    const uploadedAudio = document.getElementById("uploadedAudio");
+    const audioFileInput = document.getElementById("audioFileInput");
+    const playPauseBtn = document.getElementById("playPauseBtn");
+    const playIcon = document.getElementById("playIcon");
+    const pauseIcon = document.getElementById("pauseIcon");
+    const playPauseLabel = document.getElementById("playPauseLabel");
+    const switchDemoBtn = document.getElementById("switchDemoBtn");
+    const uploadBtnText = document.getElementById("uploadBtnText");
+    const audioModeBadge = document.getElementById("audioModeBadge");
+    const recordBtn = document.getElementById("recordBtn");
+    const recordBtnLabel = document.getElementById("recordBtnLabel");
+    const recordDot = document.getElementById("recordDot");
+    const recordStatusBadge = document.getElementById("recordStatusBadge");
+    const recordTimer = document.getElementById("recordTimer");
+    const downloadLink = document.getElementById("downloadLink");
+    const timelineSlider = document.getElementById("timelineSlider");
+    const currentTimeLabel = document.getElementById("currentTimeLabel");
+    const durationLabel = document.getElementById("durationLabel");
+    const canvasLyricsToggle = document.getElementById("canvasLyricsToggle");
+    const autoScrollToggle = document.getElementById("autoScrollToggle");
+    const lyricListEl = document.getElementById("lyricList");
+    const canvasTrackTitle = document.getElementById("canvasTrackTitle");
+    const canvasFormatBadge = document.getElementById("canvasFormatBadge");
+    const bassMeter = document.getElementById("bassMeter");
+    const midMeter = document.getElementById("midMeter");
+    const highMeter = document.getElementById("highMeter");
+    const toastBanner = document.getElementById("toastBanner");
+    const toastInner = document.getElementById("toastInner");
+    const toastMessage = document.getElementById("toastMessage");
+    const toastClose = document.getElementById("toastClose");
+
+    // Toast helper (non-blocking replacement for alert)
+    let toastTimeout = null;
+    function showToast(msg, type = "info") {
+      toastMessage.textContent = msg;
+      toastInner.className = "rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-medium flex items-center justify-between gap-3 border backdrop-blur-md " + (
+        type === "error"
+          ? "bg-rose-950/90 border-rose-500/40 text-rose-100"
+          : type === "success"
+          ? "bg-emerald-950/90 border-emerald-500/40 text-emerald-100"
+          : "bg-[#1c1230]/95 border-amber-400/35 text-amber-100"
+      );
+      toastBanner.classList.remove("hidden");
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toastBanner.classList.add("hidden");
+      }, 4500);
+    }
+    toastClose.addEventListener("click", () => toastBanner.classList.add("hidden"));
+
+    // Time formatter mm:ss
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) sec = 0;
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    // =========================================================================
+    // 3. WEB AUDIO API ENGINE (UPLOADED AUDIO ANALYSER + R&B GROOVE SYNTH)
+    // =========================================================================
+    let audioCtx = null;
+    let analyser = null;
+    let freqData = null;
+    let mediaElementSource = null;
+    let synthInterval = null;
+    let synthMasterGain = null;
+    let synthStep = 0;
+    let lastClockStamp = performance.now();
+
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 512;
+        analyser.smoothingTimeConstant = 0.82;
+        freqData = new Uint8Array(analyser.frequencyBinCount);
+
+        synthMasterGain = audioCtx.createGain();
+        synthMasterGain.gain.value = 0.24;
+        synthMasterGain.connect(analyser);
+        analyser.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function connectUploadedAudioToAnalyser() {
+      ensureAudioContext();
+      if (!mediaElementSource) {
+        try {
+          mediaElementSource = audioCtx.createMediaElementSource(uploadedAudio);
+          mediaElementSource.connect(analyser);
+          analyser.connect(audioCtx.destination);
+        } catch (err) {
+          console.warn("MediaElementSource already connected or error:", err);
+        }
+      }
+    }
+
+    // Warm Pop / Smooth R&B chord progression & soft bass/rhodes synth
+    const CHORD_PROGRESSION = [
+      [174.61, 220.00, 261.63, 329.63], // Fmaj7
+      [146.83, 220.00, 261.63, 329.63], // Dm9 voicing
+      [130.81, 196.00, 246.94, 293.66], // Cmaj9
+      [164.81, 246.94, 293.66, 392.00]  // Em7 / warm lift
+    ];
+    const BASS_NOTES = [87.31, 73.42, 65.41, 82.41];
+
+    function playWarmChord(chordFreqs, durationSec) {
+      if (!audioCtx || !synthMasterGain || state.audioSourceType !== "demo" || !state.isPlaying) return;
+      const now = audioCtx.currentTime;
+      chordFreqs.forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const filter = audioCtx.createBiquadFilter();
+        const gain = audioCtx.createGain();
+
+        osc.type = idx % 2 === 0 ? "triangle" : "sine";
+        osc.frequency.setValueAtTime(freq, now);
+
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(950, now);
+        filter.frequency.exponentialRampToValueAtTime(420, now + durationSec);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.045, now + 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + durationSec);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(synthMasterGain);
+
+        osc.start(now);
+        osc.stop(now + durationSec + 0.02);
+      });
+    }
+
+    function playSoftBassAndPulse(bassFreq, isKickStep, isSnareStep) {
+      if (!audioCtx || !synthMasterGain || state.audioSourceType !== "demo" || !state.isPlaying) return;
+      const now = audioCtx.currentTime;
+
+      if (isKickStep) {
+        const kickOsc = audioCtx.createOscillator();
+        const kickGain = audioCtx.createGain();
+        kickOsc.type = "sine";
+        kickOsc.frequency.setValueAtTime(118, now);
+        kickOsc.frequency.exponentialRampToValueAtTime(44, now + 0.16);
+
+        kickGain.gain.setValueAtTime(0.22, now);
+        kickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+        kickOsc.connect(kickGain);
+        kickGain.connect(synthMasterGain);
+        kickOsc.start(now);
+        kickOsc.stop(now + 0.24);
+        state.beatPulse = 1.0;
+      }
+
+      // Warm sub-bass groove note
+      const bassOsc = audioCtx.createOscillator();
+      const bassFilter = audioCtx.createBiquadFilter();
+      const bassGain = audioCtx.createGain();
+      bassOsc.type = "sine";
+      bassOsc.frequency.setValueAtTime(bassFreq, now);
+
+      bassFilter.type = "lowpass";
+      bassFilter.frequency.setValueAtTime(220, now);
+
+      bassGain.gain.setValueAtTime(0.001, now);
+      bassGain.gain.linearRampToValueAtTime(0.11, now + 0.03);
+      bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+
+      bassOsc.connect(bassFilter);
+      bassFilter.connect(bassGain);
+      bassGain.connect(synthMasterGain);
+      bassOsc.start(now);
+      bassOsc.stop(now + 0.36);
+
+      // Soft airy rim/shimmer tap on off-beats
+      if (isSnareStep) {
+        const shimmerOsc = audioCtx.createOscillator();
+        const shimmerGain = audioCtx.createGain();
+        shimmerOsc.type = "sine";
+        shimmerOsc.frequency.setValueAtTime(1046.5, now);
+        shimmerOsc.frequency.exponentialRampToValueAtTime(523.25, now + 0.09);
+
+        shimmerGain.gain.setValueAtTime(0.025, now);
+        shimmerGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.1);
+
+        shimmerOsc.connect(shimmerGain);
+        shimmerGain.connect(synthMasterGain);
+        shimmerOsc.start(now);
+        shimmerOsc.stop(now + 0.11);
+      }
+    }
+
+    function startSynthGroove() {
+      stopSynthGroove();
+      ensureAudioContext();
+      synthStep = 0;
+      // 92 BPM smooth R&B groove -> eighth-note ~ 326ms
+      synthInterval = setInterval(() => {
+        if (!state.isPlaying || state.audioSourceType !== "demo") return;
+        const barIdx = Math.floor(synthStep / 8) % CHORD_PROGRESSION.length;
+        const stepInBar = synthStep % 8;
+
+        if (stepInBar === 0) {
+          playWarmChord(CHORD_PROGRESSION[barIdx], 2.5);
+        }
+        const isKick = stepInBar === 0 || stepInBar === 5;
+        const isSnare = stepInBar === 2 || stepInBar === 6;
+        playSoftBassAndPulse(BASS_NOTES[barIdx], isKick, isSnare);
+        synthStep++;
+      }, 325);
+    }
+
+    function stopSynthGroove() {
+      if (synthInterval) {
+        clearInterval(synthInterval);
+        synthInterval = null;
+      }
+    }
+
+    // =========================================================================
+    // 4. PLAYBACK, AUDIO UPLOAD & TIMELINE CONTROLS
+    // =========================================================================
+    function updatePlayPauseUI() {
+      if (state.isPlaying) {
+        playIcon.classList.add("hidden");
+        pauseIcon.classList.remove("hidden");
+        playPauseLabel.textContent = "Pause";
+      } else {
+        playIcon.classList.remove("hidden");
+        pauseIcon.classList.add("hidden");
+        playPauseLabel.textContent = "Play";
+      }
+    }
+
+    function playTrack() {
+      lastClockStamp = performance.now();
+      if (state.audioSourceType === "file" && uploadedAudio.src) {
+        connectUploadedAudioToAnalyser();
+        uploadedAudio.play().then(() => {
+          state.isPlaying = true;
+          updatePlayPauseUI();
+        }).catch((err) => {
+          showToast("Unable to play audio file: " + err.message, "error");
+        });
+      } else {
+        state.audioSourceType = "demo";
+        state.isPlaying = true;
+        updatePlayPauseUI();
+        startSynthGroove();
+      }
+    }
+
+    function pauseTrack() {
+      state.isPlaying = false;
+      updatePlayPauseUI();
+      if (state.audioSourceType === "file") {
+        uploadedAudio.pause();
+      } else {
+        stopSynthGroove();
+      }
+    }
+
+    playPauseBtn.addEventListener("click", () => {
+      if (state.isPlaying) {
+        pauseTrack();
+      } else {
+        playTrack();
+      }
+    });
+
+    // Handle Audio File Upload
+    audioFileInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      stopSynthGroove();
+      const objectUrl = URL.createObjectURL(file);
+      uploadedAudio.src = objectUrl;
+      state.audioSourceType = "file";
+      state.trackTitle = file.name.replace(/\.[^/.]+$/, "");
+      canvasTrackTitle.textContent = state.trackTitle;
+      uploadBtnText.textContent = "Change Audio";
+      switchDemoBtn.classList.remove("hidden");
+
+      audioModeBadge.className = "inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-rose-500/20 text-rose-200 border border-rose-400/35";
+      audioModeBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-400"></span>Live Audio File`;
+
+      uploadedAudio.onloadedmetadata = () => {
+        if (isFinite(uploadedAudio.duration) && uploadedAudio.duration > 0) {
+          state.duration = uploadedAudio.duration;
+          timelineSlider.max = state.duration;
+          durationLabel.textContent = formatTime(state.duration);
+        }
+        state.currentTime = 0;
+        playTrack();
+        showToast(`Loaded "${file.name}" — visualizer reacting to your audio!`, "success");
+      };
+
+      uploadedAudio.onerror = () => {
+        showToast("Could not decode that audio format. Reverting to Groove Synth Demo.", "error");
+        switchToDemoSynth();
+      };
+    });
+
+    function switchToDemoSynth() {
+      uploadedAudio.pause();
+      state.audioSourceType = "demo";
+      state.trackTitle = "Do Life With You — Groovy R&B Demo";
+      state.duration = DEFAULT_TRACK_DURATION;
+      timelineSlider.max = state.duration;
+      durationLabel.textContent = formatTime(state.duration);
+      canvasTrackTitle.textContent = state.trackTitle;
+      switchDemoBtn.classList.add("hidden");
+
+      audioModeBadge.className = "inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-400/25";
+      audioModeBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>Groove Synth Demo Ready`;
+
+      if (state.isPlaying) {
+        startSynthGroove();
+      }
+      showToast("Switched back to built-in R&B Groove Synth.", "info");
+    }
+
+    switchDemoBtn.addEventListener("click", switchToDemoSynth);
+
+    uploadedAudio.addEventListener("ended", () => {
+      if (state.audioSourceType === "file") {
+        pauseTrack();
+        state.currentTime = 0;
+        timelineSlider.value = 0;
+        currentTimeLabel.textContent = "00:00";
+        if (state.isRecording) stopRecording();
+      }
+    });
+
+    // Timeline scrubbing
+    timelineSlider.max = state.duration;
+    durationLabel.textContent = formatTime(state.duration);
+
+    timelineSlider.addEventListener("input", (e) => {
+      const targetTime = parseFloat(e.target.value);
+      seekToTime(targetTime);
+    });
+
+    function seekToTime(sec) {
+      state.currentTime = Math.max(0, Math.min(state.duration, sec));
+      timelineSlider.value = state.currentTime;
+      currentTimeLabel.textContent = formatTime(state.currentTime);
+      if (state.audioSourceType === "file" && uploadedAudio.src) {
+        uploadedAudio.currentTime = state.currentTime;
+      }
+      syncLyricsToTime(state.currentTime, true);
+    }
+
+    // =========================================================================
+    // 5. LYRIC SCRIPT RENDERING, CLICK-TO-JUMP & SYNC
+    // =========================================================================
+    function renderLyricList() {
+      lyricListEl.innerHTML = "";
+      LYRICS_DATA.forEach((line, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.index = idx;
+        btn.className = "w-full text-left px-3.5 py-2.5 rounded-2xl transition-all duration-200 border border-transparent hover:bg-white/8 hover:border-white/10 cursor-pointer group";
+        btn.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-0.5">
+            <span class="text-[10px] font-bold tracking-wider uppercase text-amber-300/75">${line.section}</span>
+            <span class="text-[11px] font-mono text-rose-200/50 group-hover:text-rose-200/90">${formatTime(line.time)}</span>
+          </div>
+          <p class="font-lyric text-sm text-rose-100/80 group-hover:text-white leading-snug">${line.text}</p>
+        `;
+        btn.addEventListener("click", () => {
+          seekToTime(line.time);
+          if (!state.isPlaying) {
+            playTrack();
+          }
+        });
+        lyricListEl.appendChild(btn);
+      });
+      highlightActiveLyric(0, false);
+    }
+
+    function highlightActiveLyric(index, shouldScroll = true) {
+      const items = lyricListEl.querySelectorAll("button[data-index]");
+      items.forEach((el, i) => {
+        if (i === index) {
+          el.className = "w-full text-left px-3.5 py-2.5 rounded-2xl transition-all duration-200 bg-gradient-to-r from-rose-500/25 via-amber-500/15 to-indigo-500/20 border border-rose-400/45 shadow-md cursor-pointer";
+          const p = el.querySelector("p");
+          if (p) p.className = "font-lyric text-sm sm:text-[15px] font-semibold text-white leading-snug";
+        } else {
+          el.className = "w-full text-left px-3.5 py-2.5 rounded-2xl transition-all duration-200 border border-transparent hover:bg-white/8 hover:border-white/10 cursor-pointer group";
+          const p = el.querySelector("p");
+          if (p) p.className = "font-lyric text-sm text-rose-100/75 group-hover:text-white leading-snug";
+        }
+      });
+
+      if (shouldScroll && state.autoScrollLyrics && items[index]) {
+        items[index].scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+
+    function syncLyricsToTime(currentSec, forceScroll = false) {
+      let activeIdx = 0;
+      for (let i = 0; i < LYRICS_DATA.length; i++) {
+        if (currentSec >= LYRICS_DATA[i].time) {
+          activeIdx = i;
+        } else {
+          break;
+        }
+      }
+      if (activeIdx !== state.activeLyricIndex || forceScroll) {
+        state.activeLyricIndex = activeIdx;
+        highlightActiveLyric(activeIdx, true);
+      }
+    }
+
+    autoScrollToggle.addEventListener("click", () => {
+      state.autoScrollLyrics = !state.autoScrollLyrics;
+      autoScrollToggle.textContent = `Auto-Scroll: ${state.autoScrollLyrics ? "ON" : "OFF"}`;
+      if (state.autoScrollLyrics) {
+        highlightActiveLyric(state.activeLyricIndex, true);
+      }
+    });
+
+    canvasLyricsToggle.addEventListener("change", (e) => {
+      state.showCanvasLyrics = e.target.checked;
+    });
+
+    // =========================================================================
+    // 6. LINE STYLE & ASPECT RATIO CONTROLS (16:9 & 9:16 REELS/SHORTS)
+    // =========================================================================
+    document.querySelectorAll(".line-style-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.lineStyle = btn.dataset.lineStyle;
+        document.querySelectorAll(".line-style-btn").forEach((b) => {
+          const active = b.dataset.lineStyle === state.lineStyle;
+          b.className = active
+            ? "line-style-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/25 text-white border border-rose-400/40 transition cursor-pointer"
+            : "line-style-btn px-3 py-1.5 rounded-xl text-xs font-medium text-rose-200/75 hover:text-white transition cursor-pointer";
+        });
+      });
+    });
+
+    function applyAspectRatioLayout() {
+      if (state.aspectRatio === "9:16") {
+        canvasFormatBadge.textContent = "9:16 REELS";
+        aspectFrame.style.width = "min(100%, 340px)";
+        aspectFrame.style.aspectRatio = "9 / 16";
+        canvas.width = 720;
+        canvas.height = 1280;
+      } else {
+        canvasFormatBadge.textContent = "16:9";
+        aspectFrame.style.width = "100%";
+        aspectFrame.style.aspectRatio = "16 / 9";
+        canvas.width = 1280;
+        canvas.height = 720;
+      }
+    }
+
+    document.querySelectorAll(".aspect-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (state.isRecording) {
+          showToast("Stop recording before changing video aspect ratio.", "info");
+          return;
+        }
+        state.aspectRatio = btn.dataset.aspect;
+        document.querySelectorAll(".aspect-btn").forEach((b) => {
+          const active = b.dataset.aspect === state.aspectRatio;
+          b.className = active
+            ? "aspect-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/25 text-amber-100 border border-amber-400/40 transition cursor-pointer"
+            : "aspect-btn px-3 py-1.5 rounded-xl text-xs font-medium text-rose-200/75 hover:text-white transition cursor-pointer";
+        });
+        applyAspectRatioLayout();
+      });
+    });
+
+    applyAspectRatioLayout();
+
+    // =========================================================================
+    // 7. VIDEO EXPORT / RECORDING (Canvas captureStream + MediaRecorder)
+    // =========================================================================
+    let recordTimerInterval = null;
+
+    function startRecording() {
+      if (typeof canvas.captureStream !== "function") {
+        showToast("Canvas video recording is not supported in this browser.", "error");
+        return;
+      }
+
+      try {
+        const canvasStream = canvas.captureStream(30);
+        const tracks = [...canvasStream.getVideoTracks()];
+
+        // Include live audio if AudioContext destination stream exists
+        if (audioCtx && typeof audioCtx.createMediaStreamDestination === "function") {
+          const dest = audioCtx.createMediaStreamDestination();
+          if (analyser) {
+            analyser.connect(dest);
+          }
+          dest.stream.getAudioTracks().forEach((t) => tracks.push(t));
+        }
+
+        const combinedStream = new MediaStream(tracks);
+        const mimeCandidates = [
+          "video/webm;codecs=vp9,opus",
+          "video/webm;codecs=vp8,opus",
+          "video/webm"
+        ];
+        const selectedMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+
+        state.recordedChunks = [];
+        state.mediaRecorder = selectedMime
+          ? new MediaRecorder(combinedStream, { mimeType: selectedMime })
+          : new MediaRecorder(combinedStream);
+
+        state.mediaRecorder.ondataavailable = (event) => {
+          if (event.data && event.data.size > 0) {
+            state.recordedChunks.push(event.data);
+          }
+        };
+
+        state.mediaRecorder.onstop = () => {
+          const blob = new Blob(state.recordedChunks, { type: "video/webm" });
+          if (state.recordedBlobUrl) {
+            URL.revokeObjectURL(state.recordedBlobUrl);
+          }
+          state.recordedBlobUrl = URL.createObjectURL(blob);
+          downloadLink.href = state.recordedBlobUrl;
+          const safeName = state.trackTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "do-life-with-you";
+          downloadLink.download = `${safeName}-${state.aspectRatio.replace(":", "x")}.webm`;
+          downloadLink.classList.remove("hidden");
+          showToast("Video ready! Click 'Download .WEBM' to save and upload.", "success");
+        };
+
+        state.mediaRecorder.start(250);
+        state.isRecording = true;
+        state.recordStartTime = performance.now();
+
+        recordBtnLabel.textContent = "Stop Recording";
+        recordDot.className = "w-2.5 h-2.5 rounded-sm bg-rose-400";
+        recordBtn.className = "inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-rose-600 text-white font-semibold text-sm shadow-lg shadow-rose-600/40 transition cursor-pointer";
+        recordStatusBadge.classList.remove("hidden");
+        recordTimer.textContent = "00:00";
+
+        if (!state.isPlaying) {
+          playTrack();
+        }
+
+        recordTimerInterval = setInterval(() => {
+          const elapsedSec = Math.floor((performance.now() - state.recordStartTime) / 1000);
+          recordTimer.textContent = formatTime(elapsedSec);
+        }, 500);
+
+        showToast("Recording live visualizer + lyrics to .WEBM...", "info");
+      } catch (err) {
+        showToast("Could not start recording: " + err.message, "error");
+      }
+    }
+
+    function stopRecording() {
+      if (!state.isRecording) return;
+      state.isRecording = false;
+      clearInterval(recordTimerInterval);
+      recordStatusBadge.classList.add("hidden");
+      recordBtnLabel.textContent = "Record Video";
+      recordDot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
+      recordBtn.className = "inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-rose-600/20 hover:bg-rose-600/35 border border-rose-400/40 text-rose-100 font-semibold text-sm transition cursor-pointer";
+
+      if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
+        state.mediaRecorder.stop();
+      }
+    }
+
+    recordBtn.addEventListener("click", () => {
+      if (state.isRecording) {
+        stopRecording();
+      } else {
+        startRecording();
+      }
+    });
+
+    // =========================================================================
+    // 8. FLOATING PARTICLES / HEARTS / AURAS & ANIMATED WAVE LINES ENGINE
+    // =========================================================================
+    const floatingMotes = Array.from({ length: 34 }, (_, i) => ({
+      x: Math.random(),
+      y: Math.random(),
+      size: 4 + Math.random() * 9,
+      speedY: 0.015 + Math.random() * 0.03,
+      driftPhase: Math.random() * Math.PI * 2,
+      driftAmp: 0.015 + Math.random() * 0.03,
+      isHeart: i % 3 === 0,
+      alpha: 0.25 + Math.random() * 0.55,
+      hueShift: i % 3
+    }));
+
+    function drawHeart(context, cx, cy, size) {
+      context.save();
+      context.translate(cx, cy);
+      const s = size / 14;
+      context.scale(s, s);
+      context.beginPath();
+      context.moveTo(0, 4);
+      context.bezierCurveTo(0, -1, -7, -6, -7, 0);
+      context.bezierCurveTo(-7, 4.5, 0, 8.5, 0, 11);
+      context.bezierCurveTo(0, 8.5, 7, 4.5, 7, 0);
+      context.bezierCurveTo(7, -6, 0, -1, 0, 4);
+      context.closePath();
+      context.fill();
+      context.restore();
+    }
+
+    function updateAudioFeatures(dt) {
+      let rawBass = 0.2;
+      let rawMid = 0.18;
+      let rawHigh = 0.12;
+
+      if (state.audioSourceType === "file" && analyser && freqData && state.isPlaying) {
+        analyser.getByteFrequencyData(freqData);
+        const bassSlice = freqData.slice(0, 18);
+        const midSlice = freqData.slice(18, 90);
+        const highSlice = freqData.slice(90, 200);
+
+        rawBass = bassSlice.reduce((a, b) => a + b, 0) / (bassSlice.length * 255);
+        rawMid = midSlice.reduce((a, b) => a + b, 0) / (midSlice.length * 255);
+        rawHigh = highSlice.reduce((a, b) => a + b, 0) / (highSlice.length * 255);
+      } else if (state.isPlaying) {
+        // Expressive organic groove envelope synchronized with track time
+        const t = state.currentTime;
+        const grooveWave = Math.sin(t * Math.PI * 1.53); // ~92 BPM feel
+        rawBass = 0.34 + 0.34 * Math.pow(Math.max(0, grooveWave), 1.6) + 0.1 * Math.sin(t * 2.1);
+        rawMid = 0.28 + 0.24 * Math.sin(t * 3.1 + 0.7) + 0.12 * Math.cos(t * 1.7);
+        rawHigh = 0.18 + 0.22 * Math.abs(Math.sin(t * 5.4 + 1.2));
+      } else {
+        // Gentle idle breathing aura when paused
+        const idleT = performance.now() * 0.0015;
+        rawBass = 0.14 + 0.06 * Math.sin(idleT);
+        rawMid = 0.11 + 0.05 * Math.cos(idleT * 0.8);
+        rawHigh = 0.08 + 0.04 * Math.sin(idleT * 1.3);
+      }
+
+      const smoothFactor = Math.min(1, dt * 12);
+      state.bassEnergy += (rawBass - state.bassEnergy) * smoothFactor;
+      state.midEnergy += (rawMid - state.midEnergy) * smoothFactor;
+      state.highEnergy += (rawHigh - state.highEnergy) * smoothFactor;
+      state.beatPulse = Math.max(0, state.beatPulse - dt * 2.6);
+
+      // Update UI energy meters
+      bassMeter.style.width = `${Math.min(100, Math.round(state.bassEnergy * 135))}%`;
+      midMeter.style.width = `${Math.min(100, Math.round(state.midEnergy * 145))}%`;
+      highMeter.style.width = `${Math.min(100, Math.round(state.highEnergy * 160))}%`;
+    }
+
+    function renderVisualizerFrame(now) {
+      const dt = Math.min(0.05, (now - lastClockStamp) / 1000);
+      lastClockStamp = now;
+
+      // Advance timeline when playing
+      if (state.isPlaying) {
+        if (state.audioSourceType === "file" && uploadedAudio.src) {
+          state.currentTime = uploadedAudio.currentTime || 0;
+        } else {
+          state.currentTime += dt;
+          if (state.currentTime >= state.duration) {
+            state.currentTime = 0;
+            if (state.isRecording) {
+              stopRecording();
+            }
+          }
+        }
+        timelineSlider.value = state.currentTime;
+        currentTimeLabel.textContent = formatTime(state.currentTime);
+        syncLyricsToTime(state.currentTime, false);
+      }
+
+      updateAudioFeatures(dt);
+
+      const w = canvas.width;
+      const h = canvas.height;
+      const t = now * 0.001;
+
+      // 1. Romantic Sunset / Amber / Rose / Indigo Gradient Backdrop
+      const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+      bgGrad.addColorStop(0, "#120824");
+      bgGrad.addColorStop(0.45, "#260d2d");
+      bgGrad.addColorStop(0.8, "#3a1626");
+      bgGrad.addColorStop(1, "#180c29");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // 2. Pulsing Central Romance Aura
+      const centerX = w * 0.5;
+      const centerY = h * 0.45;
+      const auraRadius = Math.min(w, h) * (0.22 + state.bassEnergy * 0.16 + state.beatPulse * 0.05);
+      const auraGrad = ctx.createRadialGradient(centerX, centerY, auraRadius * 0.08, centerX, centerY, auraRadius * 1.45);
+      auraGrad.addColorStop(0, `rgba(251, 113, 133, ${0.22 + state.bassEnergy * 0.25})`);
+      auraGrad.addColorStop(0.5, `rgba(245, 158, 11, ${0.12 + state.midEnergy * 0.18})`);
+      auraGrad.addColorStop(1, "rgba(99, 102, 241, 0)");
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, auraRadius * 1.45, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3. Gentle Floating Hearts & Shimmer Particles
+      floatingMotes.forEach((mote) => {
+        if (state.isPlaying) {
+          mote.y -= mote.speedY * (0.6 + state.midEnergy * 1.8) * dt * 2.2;
+          if (mote.y < -0.08) {
+            mote.y = 1.08;
+            mote.x = Math.random();
+          }
+        }
+        const mx = (mote.x + Math.sin(t * 1.2 + mote.driftPhase) * mote.driftAmp) * w;
+        const my = mote.y * h;
+        const pulseScale = 1 + state.highEnergy * 0.45;
+
+        const color =
+          mote.hueShift === 0
+            ? `rgba(251, 113, 133, ${mote.alpha})`
+            : mote.hueShift === 1
+            ? `rgba(251, 191, 36, ${mote.alpha})`
+            : `rgba(165, 180, 252, ${mote.alpha * 0.85})`;
+
+        ctx.fillStyle = color;
+        if (mote.isHeart) {
+          drawHeart(ctx, mx, my, mote.size * pulseScale);
+        } else {
+          ctx.beginPath();
+          ctx.arc(mx, my, (mote.size * 0.35) * pulseScale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+
+      // 4. Flowing Animated Wave Lines & Glowing Ribbons
+      const ribbonCount = state.lineStyle === "waves" ? 6 : state.lineStyle === "heartbeat" ? 4 : 5;
+      const palette = [
+        ["rgba(251, 113, 133, 0.9)", "rgba(244, 63, 94, 0.15)"],
+        ["rgba(251, 191, 36, 0.88)", "rgba(245, 158, 11, 0.12)"],
+        ["rgba(244, 114, 182, 0.82)", "rgba(168, 85, 247, 0.12)"],
+        ["rgba(129, 140, 248, 0.82)", "rgba(99, 102, 241, 0.12)"],
+        ["rgba(253, 186, 116, 0.78)", "rgba(251, 113, 133, 0.1)"]
+      ];
+
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+
+      for (let r = 0; r < ribbonCount; r++) {
+        const colors = palette[r % palette.length];
+        const baseLineY = h * (0.34 + r * 0.068);
+        const ampScale = (0.045 + state.bassEnergy * 0.085 + state.midEnergy * 0.055) * h;
+        const freq = 0.0045 + r * 0.0011;
+        const speed = (1.4 + r * 0.35) * (0.6 + state.midEnergy * 1.6);
+
+        ctx.beginPath();
+        const steps = 110;
+        for (let s = 0; s <= steps; s++) {
+          const px = (s / steps) * w;
+          const normX = s / steps;
+          // Smooth envelope tapering at edges
+          const edgeEnvelope = Math.sin(normX * Math.PI);
+
+          let waveOffset = 0;
+          if (state.lineStyle === "heartbeat") {
+            // Sharp rhythmic pulse peaks riding along the ribbon
+            const phase = (normX * 4.5 - t * speed) % 1;
+            const spike = Math.exp(-Math.pow((phase - 0.5) * 14, 2)) * (0.6 + state.bassEnergy * 1.4);
+            waveOffset = (Math.sin(px * freq + t * speed) * 0.45 + spike - 0.3) * ampScale * 1.25;
+          } else if (state.lineStyle === "waves") {
+            // Multi-harmonic crisp wave line
+            waveOffset =
+              (Math.sin(px * freq * 1.4 + t * speed * 1.2) * 0.65 +
+                Math.cos(px * freq * 2.7 - t * speed * 0.9 + r) * 0.35 * (0.4 + state.highEnergy)) *
+              ampScale *
+              1.15;
+          } else {
+            // Default lush flowing ribbon
+            waveOffset =
+              (Math.sin(px * freq + t * speed + r * 0.85) * 0.7 +
+                Math.sin(px * freq * 2.1 - t * speed * 0.7) * 0.3 * (0.3 + state.midEnergy)) *
+              ampScale;
+          }
+
+          const py = baseLineY + waveOffset * edgeEnvelope;
+          if (s === 0) {
+            ctx.moveTo(px, py);
+          } else {
+            ctx.lineTo(px, py);
+          }
+        }
+
+        ctx.strokeStyle = colors[0];
+        ctx.lineWidth = state.lineStyle === "waves" ? 2.6 + state.highEnergy * 3 : 3.5 + state.bassEnergy * 4.5;
+        ctx.shadowColor = colors[0];
+        ctx.shadowBlur = 14 + state.bassEnergy * 18;
+        ctx.stroke();
+
+        // Soft glowing ribbon fill underneath for "ribbons" mode
+        if (state.lineStyle === "ribbons") {
+          ctx.lineTo(w, h);
+          ctx.lineTo(0, h);
+          ctx.closePath();
+          const fillGrad = ctx.createLinearGradient(0, baseLineY - ampScale, 0, h);
+          fillGrad.addColorStop(0, colors[1]);
+          fillGrad.addColorStop(1, "rgba(11, 7, 19, 0)");
+          ctx.fillStyle = fillGrad;
+          ctx.shadowBlur = 0;
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+
+      // 5. Live Synced Lyric Overlay on Canvas (for Video Export & Preview)
+      if (state.showCanvasLyrics) {
+        const currentLineObj = LYRICS_DATA[state.activeLyricIndex] || LYRICS_DATA[0];
+        const nextLineObj = LYRICS_DATA[state.activeLyricIndex + 1];
+
+        const lyricBoxY = state.aspectRatio === "9:16" ? h * 0.68 : h * 0.76;
+        const maxTextWidth = w * (state.aspectRatio === "9:16" ? 0.84 : 0.76);
+        const fontSize = state.aspectRatio === "9:16" ? 36 : 34;
+
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        // Section tag pill
+        ctx.font = "600 13px Inter, sans-serif";
+        ctx.fillStyle = "rgba(253, 230, 138, 0.85)";
+        ctx.fillText(currentLineObj.section, centerX, lyricBoxY - fontSize * 0.95);
+
+        // Active lyric line with romantic glow
+        ctx.font = `italic 700 ${fontSize}px 'Playfair Display', Georgia, serif`;
+        ctx.fillStyle = "#ffffff";
+        ctx.shadowColor = "rgba(251, 113, 133, 0.75)";
+        ctx.shadowBlur = 18;
+
+        // Simple word-wrap for long lines
+        const words = currentLineObj.text.split(" ");
+        const lines = [];
+        let currentLine = "";
+        for (const word of words) {
+          const testLine = currentLine ? `${currentLine} ${word}` : word;
+          if (ctx.measureText(testLine).width > maxTextWidth && currentLine) {
+            lines.push(currentLine);
+            currentLine = word;
+          } else {
+            currentLine = testLine;
+          }
+        }
+        if (currentLine) lines.push(currentLine);
+
+        lines.forEach((txt, idx) => {
+          ctx.fillText(txt, centerX, lyricBoxY + idx * (fontSize * 1.2));
+        });
+
+        // Subtle upcoming lyric preview line
+        if (nextLineObj && state.aspectRatio === "16:9") {
+          ctx.shadowBlur = 0;
+          ctx.font = "500 16px Inter, sans-serif";
+          ctx.fillStyle = "rgba(255, 228, 230, 0.48)";
+          ctx.fillText(nextLineObj.text, centerX, lyricBoxY + lines.length * (fontSize * 1.2) + 12);
+        }
+
+        ctx.restore();
+      }
+
+      requestAnimationFrame(renderVisualizerFrame);
+    }
+
+    // Initialize lyric list and start render loop
+    renderLyricList();
+    requestAnimationFrame(renderVisualizerFrame);
+  </script>
+</body>
+</html>
