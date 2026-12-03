@@ -34,6 +34,7 @@
     fullscreenBtn: $("fullscreenBtn"),
     modeToggle: $("modeToggle"),
     modeToggleIcon: $("modeToggleIcon"),
+    sidebar: $("sidebar"),
     sourceBadge: $("sourceBadge"),
     fileMeta: $("fileMeta"),
     dropzone: $("dropzone"),
@@ -158,9 +159,11 @@
 
   function saveSettings() {
     try {
+      const cardOrder = Array.from(dom.sidebar.querySelectorAll(".card")).map(c => c.dataset.cardId);
       localStorage.setItem("drp.settings", JSON.stringify({
         style: state.style, theme: state.theme, aspect: state.aspect,
-        intensity: state.intensity, volume: state.volume, muted: state.muted
+        intensity: state.intensity, volume: state.volume, muted: state.muted,
+        cardOrder: cardOrder
       }));
     } catch (e) { /* ignore */ }
   }
@@ -176,6 +179,12 @@
       if (typeof s.intensity === "number") state.intensity = clamp(s.intensity, 0.4, 1.6);
       if (typeof s.volume === "number") state.volume = clamp(s.volume, 0, 1);
       if (typeof s.muted === "boolean") state.muted = s.muted;
+      if (Array.isArray(s.cardOrder)) {
+        s.cardOrder.forEach((id, i) => {
+          const card = dom.sidebar.querySelector(`.card[data-card-id="${id}"]`);
+          if (card) dom.sidebar.insertBefore(card, dom.sidebar.children[i]);
+        });
+      }
     } catch (e) { /* ignore */ }
   }
 
@@ -1705,6 +1714,84 @@
   dom.fullscreenBtn.addEventListener("click", toggleFullscreen);
 
   dom.modeToggle.addEventListener("click", togglePreviewMode);
+
+  // Card toggle (collapse/expand)
+  dom.sidebar.addEventListener("click", (event) => {
+    const toggle = event.target.closest(".card-toggle");
+    if (!toggle) return;
+    const card = toggle.closest(".card");
+    if (!card) return;
+    card.classList.toggle("collapsed");
+    toggle.setAttribute("aria-label", card.classList.contains("collapsed") ? "Expand" : "Collapse");
+  });
+
+  // Card drag to reorder
+  let draggedCard = null;
+  let dragOverCard = null;
+
+  dom.sidebar.addEventListener("mousedown", (event) => {
+    const dragHandle = event.target.closest(".card-drag");
+    if (!dragHandle) return;
+    event.preventDefault();
+    const card = dragHandle.closest(".card");
+    if (!card) return;
+
+    draggedCard = card;
+    card.classList.add("dragging");
+
+    const onMouseMove = (e) => {
+      if (!draggedCard) return;
+      const cards = Array.from(dom.sidebar.querySelectorAll(".card:not(.dragging)"));
+      const target = cards.find(c => {
+        const rect = c.getBoundingClientRect();
+        return e.clientY >= rect.top && e.clientY <= rect.bottom;
+      });
+      if (target && target !== dragOverCard) {
+        if (dragOverCard) dragOverCard.classList.remove("drag-over");
+        dragOverCard = target;
+        target.classList.add("drag-over");
+        // Insert before or after based on mouse position
+        const rect = target.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        if (e.clientY < midY) {
+          dom.sidebar.insertBefore(draggedCard, target);
+        } else {
+          dom.sidebar.insertBefore(draggedCard, target.nextSibling);
+        }
+      } else if (!target) {
+        // Mouse is outside any card - check if at top or bottom
+        const allCards = Array.from(dom.sidebar.querySelectorAll(".card:not(.dragging)"));
+        if (allCards.length > 0) {
+          const firstRect = allCards[0].getBoundingClientRect();
+          const lastRect = allCards[allCards.length - 1].getBoundingClientRect();
+          if (dragOverCard) dragOverCard.classList.remove("drag-over");
+          if (e.clientY < firstRect.top) {
+            dragOverCard = allCards[0];
+            dragOverCard.classList.add("drag-over");
+            dom.sidebar.insertBefore(draggedCard, allCards[0]);
+          } else if (e.clientY > lastRect.bottom) {
+            dragOverCard = allCards[allCards.length - 1];
+            dragOverCard.classList.add("drag-over");
+            dom.sidebar.insertBefore(draggedCard, null); // Append to end
+          }
+        }
+      }
+    };
+
+    const onMouseUp = () => {
+      if (!draggedCard) return;
+      draggedCard.classList.remove("dragging");
+      if (dragOverCard) dragOverCard.classList.remove("drag-over");
+      document.removeEventListener("mousemove", onMouseMove);
+      document.removeEventListener("mouseup", onMouseUp);
+      draggedCard = null;
+      dragOverCard = null;
+      saveSettings(); // Persist order
+    };
+
+    document.addEventListener("mousemove", onMouseMove);
+    document.addEventListener("mouseup", onMouseUp);
+  });
 
   dom.dropzone.addEventListener("click", () => dom.fileInput.click());
   dom.dropzone.addEventListener("keydown", (event) => {

@@ -166,9 +166,20 @@
         </section>
       </section>
 
-      <aside class="sidebar" aria-label="Studio controls">
-        <section class="card">
-          <div class="card-head"><h2>Your track</h2><span id="fileMeta" class="muted">Demo</span></div>
+      <aside class="sidebar" aria-label="Studio controls" id="sidebar">
+        <section class="card" data-card-id="track">
+          <div class="card-head">
+            <h2>Your track</h2>
+            <span id="fileMeta" class="muted">Demo</span>
+            <div class="card-actions">
+              <button class="card-toggle" type="button" aria-label="Collapse" data-action="toggle" title="Collapse/Expand">
+                <svg class="toggle-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <button class="card-drag" type="button" aria-label="Drag to reorder" data-action="drag" title="Drag to reorder">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18M3 15h18M3 21h18"/></svg>
+              </button>
+            </div>
+          </div>
           <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload audio or video">
             <span class="dropzone-icon">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
@@ -191,8 +202,19 @@
           <button id="demoBtn" class="link-btn hidden" type="button">Use the demo track</button>
         </section>
 
-        <section class="card layers-card">
-          <div class="card-head"><h2>Overlays</h2><span id="overlayCount" class="muted">0 layers</span></div>
+        <section class="card layers-card" data-card-id="overlays">
+          <div class="card-head">
+            <h2>Overlays</h2>
+            <span id="overlayCount" class="muted">0 layers</span>
+            <div class="card-actions">
+              <button class="card-toggle" type="button" aria-label="Collapse" data-action="toggle" title="Collapse/Expand">
+                <svg class="toggle-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <button class="card-drag" type="button" aria-label="Drag to reorder" data-action="drag" title="Drag to reorder">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18M3 15h18M3 21h18"/></svg>
+              </button>
+            </div>
+          </div>
           <button id="addOverlayBtn" class="add-overlay-btn" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             <span>Add image or video</span>
@@ -234,8 +256,19 @@
           <p class="hint">Overlays are baked into the export. They stay in this browser session.</p>
         </section>
 
-        <section class="card">
-          <div class="card-head"><h2>Visual style</h2><span id="styleName" class="muted">Aurora</span></div>
+        <section class="card" data-card-id="style">
+          <div class="card-head">
+            <h2>Visual style</h2>
+            <span id="styleName" class="muted">Aurora</span>
+            <div class="card-actions">
+              <button class="card-toggle" type="button" aria-label="Collapse" data-action="toggle" title="Collapse/Expand">
+                <svg class="toggle-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <button class="card-drag" type="button" aria-label="Drag to reorder" data-action="drag" title="Drag to reorder">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18M3 15h18M3 21h18"/></svg>
+              </button>
+            </div>
+          </div>
           <div id="styleGrid" class="style-grid">
             <button class="style-btn active" type="button" data-style="aurora" title="Flowing silk ribbons">
               <svg viewBox="0 0 24 24"><path d="M3 8c3 0 3 4 6 4s3-4 6-4 3 4 6 4"/><path d="M3 14c3 0 3 4 6 4s3-4 6-4 3 4 6 4"/></svg><span>Aurora</span>
@@ -258,8 +291,19 @@
           </div>
         </section>
 
-        <section class="card">
-          <div class="card-head"><h2>Mood</h2><span id="themeName" class="muted">Sunset</span></div>
+        <section class="card" data-card-id="theme">
+          <div class="card-head">
+            <h2>Mood</h2>
+            <span id="themeName" class="muted">Sunset</span>
+            <div class="card-actions">
+              <button class="card-toggle" type="button" aria-label="Collapse" data-action="toggle" title="Collapse/Expand">
+                <svg class="toggle-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <button class="card-drag" type="button" aria-label="Drag to reorder" data-action="drag" title="Drag to reorder">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18M3 15h18M3 21h18"/></svg>
+              </button>
+            </div>
+          </div>
           <div id="themeRow" class="theme-row">
             <button class="theme-btn active" type="button" data-theme="sunset" title="Sunset" aria-label="Sunset theme"></button>
             <button class="theme-btn" type="button" data-theme="ocean" title="Ocean" aria-label="Ocean theme"></button>
@@ -273,8 +317,19 @@
           </label>
         </section>
 
-        <section class="card export-card">
-          <div class="card-head"><h2>Export video</h2><span id="exportFormatBadge" class="mini-badge">MP4</span></div>
+        <section class="card export-card" data-card-id="export">
+          <div class="card-head">
+            <h2>Export video</h2>
+            <span id="exportFormatBadge" class="mini-badge">MP4</span>
+            <div class="card-actions">
+              <button class="card-toggle" type="button" aria-label="Collapse" data-action="toggle" title="Collapse/Expand">
+                <svg class="toggle-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <button class="card-drag" type="button" aria-label="Drag to reorder" data-action="drag" title="Drag to reorder">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18M3 15h18M3 21h18"/></svg>
+              </button>
+            </div>
+          </div>
           <div id="aspectGroup" class="segmented">
             <button class="active" type="button" data-aspect="16:9">16:9<small>YouTube</small></button>
             <button type="button" data-aspect="9:16">9:16<small>Reels</small></button>

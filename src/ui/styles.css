@@ -599,6 +599,38 @@ body.preview-mode #vizCanvas { width: 100%; height: 100%; }
 }
 .muted { font-size: 10.5px; color: var(--text-dim); }
 
+.card-actions { display: flex; align-items: center; gap: 4px; }
+.card-toggle,
+.card-drag {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  flex-shrink: 0;
+}
+.card-toggle svg,
+.card-drag svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.card-toggle:hover,
+.card-drag:hover { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+.card-toggle:active,
+.card-drag:active { transform: scale(0.95); }
+.card-drag { cursor: grab; }
+.card-drag:active { cursor: grabbing; }
+
+.card.collapsed > *:not(.card-head) { display: none !important; }
+.card.collapsed .card-toggle .toggle-icon { transform: rotate(-90deg); }
+
+/* Drag to reorder */
+.sidebar { gap: 14px; }
+.card.dragging { opacity: 0.5; box-shadow: 0 24px 60px rgba(0,0,0,0.4); z-index: 100; }
+.card.drag-over { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), inset 0 1px 0 rgba(255,255,255,0.04); }
+
 /* ---------- Upload ---------- */
 
 .dropzone {
