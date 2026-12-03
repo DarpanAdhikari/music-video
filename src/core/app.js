@@ -1165,7 +1165,7 @@
     const size = aspectSize(state.aspect);
 
     // Create worker
-    const worker = new Worker('render-worker.js');
+    const worker = new Worker('src/export/render-worker.js');
     state.renderWorker = worker;
 
     // Prepare config
@@ -1310,7 +1310,7 @@
     dom.recTime.textContent = formatTime(payload.elapsed || 0);
   }
 
-  function handleWorkerExportComplete(blob, ext) {
+  async function handleWorkerExportComplete(blob, ext) {
     state.isExporting = false;
     state.isFinalizing = false;
     document.body.classList.remove("is-exporting");
@@ -1326,15 +1326,43 @@
       return;
     }
 
-    if (state.resultUrl) URL.revokeObjectURL(state.resultUrl);
-    state.resultUrl = URL.createObjectURL(blob);
     const name = `${sanitizeName(state.trackTitle)}-${state.style}-${state.aspect.replace(":", "x")}.${ext}`;
-    dom.resultName.textContent = name;
-    dom.resultSize.textContent = formatBytes(blob.size);
-    dom.downloadLink.href = state.resultUrl;
-    dom.downloadLink.download = name;
-    dom.resultCard.classList.remove("hidden");
-    toast("Background render complete — ready to download", "success");
+
+    // Show post-processing UI
+    dom.exportOverlay.classList.remove("hidden");
+    dom.exportProgressLabel.textContent = "Post-processing (high quality)...";
+    dom.exportBar.style.width = "0%";
+    dom.exportProgressText.textContent = "0%";
+    dom.exportHint.textContent = "Re-encoding with high-quality settings (CRF 18)...";
+
+    try {
+      toast("Post-processing video with high-quality encoding...", "info");
+      const hqBlob = await postProcessWithFFmpeg(blob, ext, name);
+
+      if (state.resultUrl) URL.revokeObjectURL(state.resultUrl);
+      state.resultUrl = URL.createObjectURL(hqBlob);
+      dom.downloadLink.href = state.resultUrl;
+      dom.downloadLink.download = name;
+      dom.resultName.textContent = name;
+      dom.resultSize.textContent = formatBytes(hqBlob.size);
+      dom.resultCard.classList.remove("hidden");
+      dom.resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      dom.exportOverlay.classList.add("hidden");
+      toast(`High-quality video ready — ${ext.toUpperCase()} (${formatBytes(hqBlob.size)}).`, "success");
+    } catch (e) {
+      console.error("FFmpeg post-processing failed:", e);
+      toast("High-quality encoding failed, using original recording", "warning");
+
+      if (state.resultUrl) URL.revokeObjectURL(state.resultUrl);
+      state.resultUrl = URL.createObjectURL(blob);
+      dom.downloadLink.href = state.resultUrl;
+      dom.downloadLink.download = name;
+      dom.resultName.textContent = name;
+      dom.resultSize.textContent = formatBytes(blob.size);
+      dom.resultCard.classList.remove("hidden");
+      dom.resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      dom.exportOverlay.classList.add("hidden");
+    }
   }
 
   async function startExportRealtime(fmt) {
@@ -1478,7 +1506,68 @@
     if (cancelled) toast("Export cancelled.", "info");
   }
 
-  function finalizeExport() {
+  let ffmpegInstance = null;
+
+  async function getFFmpeg() {
+    if (ffmpegInstance) return ffmpegInstance;
+    if (!window.FFmpeg || !window.FFmpegUtil) {
+      throw new Error("ffmpeg.wasm not loaded");
+    }
+    const { createFFmpeg, fetchFile } = window.FFmpeg;
+    const { toBlobURL } = window.FFmpegUtil;
+    ffmpegInstance = createFFmpeg({ log: true });
+    const baseURL = "https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/";
+    await ffmpegInstance.load({
+      coreURL: await toBlobURL(`${baseURL}ffmpeg-core.js`, "text/javascript"),
+      wasmURL: await toBlobURL(`${baseURL}ffmpeg-core.wasm`, "application/wasm"),
+    });
+    return ffmpegInstance;
+  }
+
+  async function postProcessWithFFmpeg(blob, ext, originalName) {
+    const ffmpeg = await getFFmpeg();
+    const inputName = `input.${ext}`;
+    const outputName = `output_${ext === "mp4" ? "hq" : "hq"}.${ext === "mp4" ? "mp4" : "webm"}`;
+
+    ffmpeg.FS("writeFile", inputName, await fetchFile(blob));
+
+    // High-quality encoding settings
+    const args = ext === "mp4"
+      ? [
+          "-i", inputName,
+          "-c:v", "libx264",
+          "-preset", "slow",
+          "-crf", "18",
+          "-profile:v", "high",
+          "-level", "4.2",
+          "-pix_fmt", "yuv420p",
+          "-movflags", "+faststart",
+          "-c:a", "libopus",
+          "-b:a", "256k",
+          outputName
+        ]
+      : [
+          "-i", inputName,
+          "-c:v", "libvpx-vp9",
+          "-b:v", "0",
+          "-crf", "18",
+          "-deadline", "good",
+          "-cpu-used", "2",
+          "-c:a", "libopus",
+          "-b:a", "256k",
+          outputName
+        ];
+
+    await ffmpeg.run(...args);
+    const data = ffmpeg.FS("readFile", outputName);
+    ffmpeg.FS("unlink", inputName);
+    ffmpeg.FS("unlink", outputName);
+
+    const mime = ext === "mp4" ? "video/mp4" : "video/webm";
+    return new Blob([data], { type: mime });
+  }
+
+  async function finalizeExport() {
     if (state.exportFinalized) return;
     state.exportFinalized = true;
     const discard = state.discardExport;
@@ -1504,16 +1593,43 @@
     }
 
     const blob = new Blob(chunks, { type: mime });
-    if (state.resultUrl) URL.revokeObjectURL(state.resultUrl);
-    state.resultUrl = URL.createObjectURL(blob);
     const name = `${sanitizeName(state.trackTitle)}-${state.style}-${state.aspect.replace(":", "x")}.${ext}`;
-    dom.downloadLink.href = state.resultUrl;
-    dom.downloadLink.download = name;
-    dom.resultName.textContent = name;
-    dom.resultSize.textContent = formatBytes(blob.size);
-    dom.resultCard.classList.remove("hidden");
-    dom.resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    toast(`Video ready — ${ext.toUpperCase()} (${formatBytes(blob.size)}). Click Download.`, "success");
+
+    // Show post-processing UI
+    dom.exportOverlay.classList.remove("hidden");
+    dom.exportProgressLabel.textContent = "Post-processing (high quality)...";
+    dom.exportBar.style.width = "0%";
+    dom.exportProgressText.textContent = "0%";
+    dom.exportHint.textContent = "Re-encoding with high-quality settings (CRF 18)...";
+
+    try {
+      toast("Post-processing video with high-quality encoding...", "info");
+      const hqBlob = await postProcessWithFFmpeg(blob, ext, name);
+
+      if (state.resultUrl) URL.revokeObjectURL(state.resultUrl);
+      state.resultUrl = URL.createObjectURL(hqBlob);
+      dom.downloadLink.href = state.resultUrl;
+      dom.downloadLink.download = name;
+      dom.resultName.textContent = name;
+      dom.resultSize.textContent = formatBytes(hqBlob.size);
+      dom.resultCard.classList.remove("hidden");
+      dom.resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      dom.exportOverlay.classList.add("hidden");
+      toast(`High-quality video ready — ${ext.toUpperCase()} (${formatBytes(hqBlob.size)}).`, "success");
+    } catch (e) {
+      console.error("FFmpeg post-processing failed:", e);
+      toast("High-quality encoding failed, using original recording", "warning");
+
+      if (state.resultUrl) URL.revokeObjectURL(state.resultUrl);
+      state.resultUrl = URL.createObjectURL(blob);
+      dom.downloadLink.href = state.resultUrl;
+      dom.downloadLink.download = name;
+      dom.resultName.textContent = name;
+      dom.resultSize.textContent = formatBytes(blob.size);
+      dom.resultCard.classList.remove("hidden");
+      dom.resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      dom.exportOverlay.classList.add("hidden");
+    }
   }
 
   /* ---------- UI events ---------- */

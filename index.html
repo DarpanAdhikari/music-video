@@ -10,7 +10,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="src/ui/styles.css" />
+  <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/ffmpeg.min.js"></script>
+  <script src="https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/ffmpeg-util.js"></script>
 </head>
 <body data-theme="sunset">
   <div class="ambient" aria-hidden="true">
@@ -307,8 +309,8 @@
   <video id="mediaEl" class="media-hidden" playsinline preload="metadata"></video>
   <div id="overlayMedia" class="media-hidden" aria-hidden="true"></div>
 
-  <script src="visualizer.js"></script>
-  <script src="overlays.js"></script>
-  <script src="app.js"></script>
+  <script src="src/visualizer/visualizer.js"></script>
+  <script src="src/overlay/overlays.js"></script>
+  <script src="src/core/app.js"></script>
 </body>
 </html>
