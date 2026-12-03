@@ -1149,8 +1149,11 @@
     const fmt = recordingFormat();
     if (!fmt) { toast("Video recording is not supported in this browser.", "error"); return; }
 
-    // Try background worker first, fall back to real-time if not supported
-    const useWorker = typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && WORKER_STYLES.has(state.style);
+    // Try background worker first, fall back to real-time if not supported.
+    // The worker only implements the original six styles and cannot composite
+    // media/text overlays, so any overlay forces the real-time path.
+    const hasOverlays = !!(overlays && overlays.overlays.length);
+    const useWorker = typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && WORKER_STYLES.has(state.style) && !hasOverlays;
     if (useWorker) {
       try {
         await startExportWorker(fmt);

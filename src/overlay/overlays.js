@@ -14,6 +14,56 @@
   const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i;
   const VIDEO_RE = /\.(mp4|m4v|mov|webm|mkv|ogv)$/i;
 
+  const TYPE_LABELS = { image: "Image", video: "Video", text: "Text" };
+
+  const FONT_STACKS = {
+    display: '"Outfit", "Inter", system-ui, sans-serif',
+    sans: '"Inter", system-ui, sans-serif',
+    serif: 'Georgia, "Times New Roman", serif',
+    mono: '"JetBrains Mono", "Courier New", monospace'
+  };
+
+  const clamp01 = (v) => Math.min(1, Math.max(0, v));
+  const easeOut = (v) => 1 - Math.pow(1 - v, 3);
+
+  function makeTextOverlay(id, duration) {
+    return {
+      id,
+      name: "Your title",
+      type: "text",
+      text: "Your title",
+      lines: null,
+      lyricName: "",
+      font: "display",
+      fontSize: 72,
+      weight: 700,
+      lineHeight: 1.22,
+      align: "center",
+      color: "#ffffff",
+      animation: "fade",
+      shadow: true,
+      stroke: true,
+      uppercase: false,
+      showNextLine: false,
+      letterSpacing: 0,
+      start: 0,
+      end: Math.max(0, duration || 0),
+      full: true,
+      x: 0.5,
+      y: 0.5,
+      scale: 1,
+      rotation: 0,
+      opacity: 1,
+      fit: "contain",
+      visible: true,
+      ready: true,
+      naturalW: 0,
+      naturalH: 0,
+      thumb: "",
+      duration: 0
+    };
+  }
+
   const EYE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/></svg>';
   const EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 6.2A10.8 10.8 0 0112 6c6 0 9.5 6 9.5 6a16 16 0 01-3 3.6M6.4 6.4A16.7 16.7 0 002.5 12s3.5 6 9.5 6a10 10 0 004.2-.9"/></svg>';
   const VIDEO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>';
@@ -56,20 +106,44 @@
       this._lastActive = null;
       this._lastPlayheadPaint = 0;
       this._lastStageInteraction = 0;
+      this._lastTextBoxPaint = 0;
+      this._textEditorId = null;
       this._rulerDuration = -1;
       this._lastDuration = -1;
+      this._measureCanvas = null;
 
       this.dom = {
         addOverlayBtn: $("addOverlayBtn"),
+        addTextBtn: $("addTextBtn"),
         overlayInput: $("overlayInput"),
         overlayList: $("overlayList"),
         overlayCount: $("overlayCount"),
         overlayEditor: $("overlayEditor"),
         ovEditorName: $("ovEditorName"),
         ovEditorType: $("ovEditorType"),
+        ovTextPanel: $("ovTextPanel"),
+        ovPresetRow: $("ovPresetRow"),
+        ovText: $("ovText"),
+        ovFont: $("ovFont"),
+        ovAnim: $("ovAnim"),
+        ovFontSize: $("ovFontSize"),
+        ovFontSizeValue: $("ovFontSizeValue"),
+        ovShadow: $("ovShadow"),
+        ovStroke: $("ovStroke"),
+        ovUppercase: $("ovUppercase"),
+        ovNextLine: $("ovNextLine"),
+        ovAlignGroup: $("ovAlignGroup"),
+        ovPosRow: $("ovPosRow"),
+        ovColorRow: $("ovColorRow"),
+        ovColor: $("ovColor"),
+        ovLyricsBtn: $("ovLyricsBtn"),
+        ovLyricsInput: $("ovLyricsInput"),
+        ovLyricsStatus: $("ovLyricsStatus"),
+        ovLyricsClear: $("ovLyricsClear"),
         ovFull: $("ovFull"),
         ovStart: $("ovStart"),
         ovEnd: $("ovEnd"),
+        ovFitRow: $("ovFitRow"),
         ovFitGroup: $("ovFitGroup"),
         ovOpacity: $("ovOpacity"),
         ovOpacityValue: $("ovOpacityValue"),
@@ -112,6 +186,13 @@
       this.updateEditor();
       this.updateRuler();
       this.updatePlayhead();
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => {
+          const selected = this.getSelected();
+          if (selected && selected.type === "text") this.updateEditLayer();
+        }).catch(() => {});
+      }
 
       if (window.ResizeObserver) {
         this._resizeObserver = new ResizeObserver(() => {
@@ -178,9 +259,15 @@
 
     update(now) {
       const selected = this.getSelected();
-      const active = !!(selected && this.isActive(selected, this.getTime()));
+      const currentTime = this.getTime();
+      const active = !!(selected && this.isActive(selected, currentTime));
       if (active !== this._lastActive) {
         this._lastActive = active;
+        this.updateEditLayer();
+      }
+
+      if (selected && selected.type === "text" && !this.isExporting() && now - this._lastTextBoxPaint > 120) {
+        this._lastTextBoxPaint = now;
         this.updateEditLayer();
       }
 
@@ -201,6 +288,12 @@
       for (let i = this.overlays.length - 1; i >= 0; i--) {
         const ov = this.overlays[i];
         if (!ov.ready || !this.isActive(ov, t)) continue;
+
+        if (ov.type === "text") {
+          this.drawTextOverlay(ov, t, cw, ch);
+          continue;
+        }
+
         const el = ov.el;
         if (!el) continue;
         if (ov.type === "video" && el.readyState < 2) continue;
@@ -224,6 +317,499 @@
       return performance.now() - this._lastStageInteraction < 350;
     }
 
+    /* ---------- text overlays ---------- */
+
+    addText() {
+      if (this.isExporting()) {
+        this.toast("Stop the export before adding text.", "info");
+        return;
+      }
+      if (this.overlays.length >= MAX_OVERLAYS) {
+        this.toast(`You can add up to ${MAX_OVERLAYS} overlays.`, "info");
+        return;
+      }
+
+      const ov = makeTextOverlay(`ov-${++this.seq}`, this.getDuration());
+      this.overlays.unshift(ov);
+      this.selectedId = ov.id;
+      this.renderList();
+      this.buildTimeline();
+      this.updateEditor();
+      this.updateEditLayer();
+
+      if (this.dom.ovText) {
+        this.dom.ovText.focus();
+        this.dom.ovText.select();
+      }
+      this.toast("Text overlay added. Type in the panel or import lyrics.", "success");
+    }
+
+    syncTextName(ov) {
+      if (!ov || ov.type !== "text") return;
+      if (ov.lines && ov.lines.length) {
+        ov.name = (ov.lyricName || "Lyrics").slice(0, 40);
+      } else {
+        const first = String(ov.text || "").replace(/\r/g, "").split("\n")
+          .map((row) => row.trim()).find(Boolean);
+        ov.name = first ? first.slice(0, 40) : "Text";
+      }
+      this.buildTimeline();
+    }
+
+    textFont(ov, ch) {
+      const px = Math.max(6, ((ov.fontSize || 72) * ch) / 720);
+      return {
+        px,
+        family: FONT_STACKS[ov.font] || FONT_STACKS.display,
+        weight: ov.weight || 700
+      };
+    }
+
+    displayText(ov, text) {
+      return ov.uppercase ? String(text).toUpperCase() : String(text);
+    }
+
+    lyricRows(ov, t) {
+      if (!ov.lines || !ov.lines.length) return null;
+      let index = -1;
+      for (let i = 0; i < ov.lines.length; i++) {
+        if (ov.lines[i].start <= t + 0.001) index = i;
+        else break;
+      }
+      if (index < 0) return [];
+
+      const current = ov.lines[index];
+      const rows = [{
+        text: this.displayText(ov, current.text),
+        start: current.start,
+        end: current.end,
+        secondary: false
+      }];
+
+      const next = ov.lines[index + 1];
+      if (ov.showNextLine && next) {
+        rows.push({
+          text: this.displayText(ov, next.text),
+          start: next.start,
+          end: next.end,
+          secondary: true
+        });
+      }
+      return rows;
+    }
+
+    buildTextRows(ov, t) {
+      const lyricRows = this.lyricRows(ov, t);
+      if (lyricRows) return lyricRows;
+
+      const rows = String(ov.text || "").replace(/\r/g, "").split("\n")
+        .filter((row) => row.trim().length);
+      return rows.map((row) => ({
+        text: this.displayText(ov, row),
+        start: ov.start,
+        end: ov.end,
+        secondary: false
+      }));
+    }
+
+    measurementRows(ov, t) {
+      let rows = this.buildTextRows(ov, t);
+      if (!rows.length && ov.lines && ov.lines.length) {
+        const first = ov.lines[0];
+        rows = [{
+          text: this.displayText(ov, first.text),
+          start: first.start,
+          end: first.end,
+          secondary: false
+        }];
+        if (ov.showNextLine && ov.lines[1]) {
+          rows.push({
+            text: this.displayText(ov, ov.lines[1].text),
+            start: ov.lines[1].start,
+            end: ov.lines[1].end,
+            secondary: true
+          });
+        }
+      }
+      if (!rows.length) {
+        rows = [{ text: ov.uppercase ? "TEXT" : "Text", start: ov.start, end: ov.end, secondary: false }];
+      }
+      return rows;
+    }
+
+    measureCanvasCtx() {
+      if (!this._measureCanvas) {
+        this._measureCanvas = document.createElement("canvas");
+        this._measureCanvas.width = 8;
+        this._measureCanvas.height = 8;
+      }
+      return this._measureCanvas.getContext("2d");
+    }
+
+    measureTextOverlay(ov, cw, ch, t) {
+      const { px, family, weight } = this.textFont(ov, ch);
+      const rows = this.measurementRows(ov, t);
+      const ctx = this.measureCanvasCtx();
+
+      ctx.font = `${weight} ${px}px ${family}`;
+      if ("letterSpacing" in ctx) ctx.letterSpacing = `${ov.letterSpacing || 0}px`;
+      let maxW = 0;
+      rows.forEach((row) => {
+        maxW = Math.max(maxW, ctx.measureText(row.text || " ").width);
+      });
+      if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+
+      const fit = maxW > cw * 0.84 ? Math.max(0.2, (cw * 0.84) / maxW) : 1;
+      const finalPx = px * fit;
+      const lineH = finalPx * (ov.lineHeight || 1.22);
+      const pad = finalPx * 0.4;
+      return { w: Math.max(finalPx, maxW * fit + pad * 2), h: rows.length * lineH + pad * 2, px: finalPx };
+    }
+
+    drawTextOverlay(ov, t, cw, ch) {
+      const rows = this.buildTextRows(ov, t);
+      if (!rows.length) return;
+
+      const ctx = this.ctx;
+      const paused = !this.isPlaying();
+      const font = this.textFont(ov, ch);
+      let px = font.px;
+      const family = font.family;
+      const weight = font.weight;
+      const align = ov.align || "center";
+      const color = ov.color || "#ffffff";
+
+      ctx.save();
+      ctx.globalCompositeOperation = "source-over";
+      ctx.translate(ov.x * cw, ov.y * ch);
+      ctx.rotate((ov.rotation * Math.PI) / 180);
+      ctx.scale(ov.scale, ov.scale);
+      ctx.font = `${weight} ${px}px ${family}`;
+      ctx.textBaseline = "middle";
+      if ("letterSpacing" in ctx) ctx.letterSpacing = `${ov.letterSpacing || 0}px`;
+
+      let widths = rows.map((row) => ctx.measureText(row.text || " ").width);
+      const rawWidth = Math.max(...widths, px * 0.5);
+      if (rawWidth > cw * 0.84) {
+        px *= Math.max(0.2, (cw * 0.84) / rawWidth);
+        ctx.font = `${weight} ${px}px ${family}`;
+        widths = rows.map((row) => ctx.measureText(row.text || " ").width);
+      }
+
+      const blockW = Math.max(...widths, px * 0.5);
+      const blockH = rows.length * px * (ov.lineHeight || 1.22);
+      const lineH = px * (ov.lineHeight || 1.22);
+      const anchorX = align === "left" ? -blockW / 2 : align === "right" ? blockW / 2 : 0;
+      ctx.textAlign = align;
+
+      rows.forEach((row, index) => {
+        if (!row.text) return;
+
+        const elapsed = Math.max(0, t - row.start);
+        const duration = Math.max(0.35, row.end - row.start);
+        const appear = clamp01(elapsed / 0.42);
+        const eased = easeOut(appear);
+        let alpha;
+        let dy = 0;
+
+        if (row.secondary) {
+          const parentElapsed = Math.max(0, t - rows[0].start);
+          alpha = 0.45 * easeOut(clamp01(parentElapsed / 0.42));
+        } else {
+          alpha = eased;
+        }
+
+        if (ov.animation === "none" && !row.secondary) alpha = 1;
+        if (ov.animation === "rise") dy = (1 - eased) * px * 0.32;
+        if (row.secondary) dy = 0;
+        if (paused) {
+          alpha = row.secondary ? 0.45 : 1;
+          dy = 0;
+        }
+
+        let text = row.text;
+        if (ov.animation === "typewriter" && !row.secondary && !paused) {
+          const reveal = clamp01(elapsed / Math.max(0.3, duration * 0.55));
+          text = row.text.slice(0, Math.max(0, Math.floor(reveal * row.text.length)));
+        }
+
+        const y = -blockH / 2 + lineH * (index + 0.5) + dy;
+
+        ctx.save();
+        ctx.globalAlpha = clamp01(ov.opacity) * alpha;
+
+        if (ov.animation === "wordpop" && !row.secondary && !paused) {
+          this.paintWords(ctx, text, anchorX, y, px, color, ov, elapsed, index);
+        } else if (ov.animation === "karaoke" && !row.secondary && !paused) {
+          const progress = clamp01((t - row.start) / duration);
+          this.paintKaraoke(ctx, text, anchorX, y, px, color, ov, progress);
+        } else {
+          this.paintLine(ctx, text, anchorX, y, px, color, ov);
+        }
+
+        if (ov.animation === "typewriter" && !row.secondary && !paused && text.length < row.text.length && Math.floor(t * 3) % 2 === 0) {
+          const fullW = widths[index];
+          const partW = ctx.measureText(text).width;
+          let caretX = anchorX;
+          if (align === "center") caretX = anchorX - fullW / 2 + partW + px * 0.04;
+          else if (align === "right") caretX = anchorX - fullW + partW + px * 0.04;
+          else caretX = anchorX + partW + px * 0.04;
+          ctx.fillStyle = color;
+          ctx.fillRect(caretX, y - px * 0.42, Math.max(2, px * 0.07), px * 0.84);
+        }
+
+        ctx.restore();
+      });
+
+      if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+      ctx.restore();
+    }
+
+    paintLine(ctx, text, x, y, px, color, ov) {
+      if (!text) return;
+      if (ov.shadow) {
+        ctx.shadowColor = "rgba(0,0,0,0.5)";
+        ctx.shadowBlur = px * 0.32;
+        ctx.shadowOffsetY = px * 0.06;
+      }
+      if (ov.stroke) {
+        ctx.lineJoin = "round";
+        ctx.lineWidth = Math.max(1, px * 0.09);
+        ctx.strokeStyle = "rgba(0,0,0,0.58)";
+        ctx.strokeText(text, x, y);
+      }
+      ctx.fillStyle = color;
+      ctx.fillText(text, x, y);
+      if (ov.shadow) {
+        ctx.shadowColor = "transparent";
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+      }
+    }
+
+    paintKaraoke(ctx, text, x, y, px, color, ov, progress) {
+      const baseAlpha = ctx.globalAlpha;
+      const highlight = String(color).toLowerCase() === "#ffd166" ? "#ffffff" : "#ffd166";
+
+      ctx.globalAlpha = baseAlpha * 0.32;
+      this.paintLine(ctx, text, x, y, px, color, ov);
+      if (progress <= 0) {
+        ctx.globalAlpha = baseAlpha;
+        return;
+      }
+
+      const width = ctx.measureText(text).width;
+      let left = x;
+      if (ctx.textAlign === "center") left = x - width / 2;
+      else if (ctx.textAlign === "right") left = x - width;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left - px * 0.04, y - px * 0.75, width * progress + px * 0.04, px * 1.5);
+      ctx.clip();
+      ctx.globalAlpha = baseAlpha;
+      this.paintLine(ctx, text, x, y, px, highlight, ov);
+      ctx.restore();
+      ctx.globalAlpha = baseAlpha;
+    }
+
+    paintWords(ctx, text, x, y, px, color, ov, elapsed, rowIndex) {
+      const parts = text.split(/(\s+)/);
+      const fullWidth = ctx.measureText(text).width;
+      let cursor = x;
+      if (ctx.textAlign === "center") cursor = x - fullWidth / 2;
+      else if (ctx.textAlign === "right") cursor = x - fullWidth;
+
+      const baseAlpha = ctx.globalAlpha;
+      const offset = rowIndex * 0.08;
+      let wordIndex = 0;
+      ctx.textAlign = "left";
+
+      parts.forEach((part) => {
+        const width = ctx.measureText(part).width;
+        if (part.trim()) {
+          const appear = clamp01((elapsed - offset - wordIndex * 0.045) / 0.3);
+          const eased = easeOut(appear);
+          ctx.globalAlpha = baseAlpha * eased;
+          this.paintLine(ctx, part, cursor, y + (1 - eased) * px * 0.22, px, color, ov);
+          wordIndex++;
+        }
+        cursor += width;
+      });
+
+      ctx.globalAlpha = baseAlpha;
+      ctx.textAlign = ov.align || "center";
+    }
+
+    applyTextPreset(preset) {
+      const ov = this.getSelected();
+      if (!ov || ov.type !== "text") return;
+
+      const presets = {
+        title: { text: "YOUR TITLE", font: "display", fontSize: 82, weight: 800, uppercase: true, animation: "fade", align: "center", x: 0.5, y: 0.42, shadow: true, stroke: false, letterSpacing: 1, showNextLine: false, scale: 1 },
+        artist: { text: "Artist Name", font: "sans", fontSize: 38, weight: 500, uppercase: false, animation: "rise", align: "center", x: 0.5, y: 0.54, shadow: true, stroke: false, letterSpacing: 0.5, showNextLine: false, scale: 1 },
+        credit: { text: "Made with Drp", font: "sans", fontSize: 24, weight: 500, uppercase: true, animation: "fade", align: "center", x: 0.5, y: 0.88, shadow: true, stroke: false, letterSpacing: 1.5, showNextLine: false, scale: 1 },
+        lyrics: { font: "sans", fontSize: 38, weight: 600, uppercase: false, animation: "rise", align: "center", x: 0.5, y: 0.8, shadow: true, stroke: false, letterSpacing: 0, showNextLine: true, scale: 1 }
+      };
+      const config = presets[preset];
+      if (!config) return;
+
+      Object.assign(ov, config);
+      if (preset !== "lyrics") this.syncTextName(ov);
+
+      this.updateEditor();
+      this.renderList();
+      this.updateEditLayer();
+
+      if (preset === "lyrics" && !(ov.lines && ov.lines.length)) {
+        this.toast("Import an LRC or SRT file to sync your lyrics.", "info");
+        this.dom.ovLyricsInput.value = "";
+        this.dom.ovLyricsInput.click();
+      }
+    }
+
+    async loadLyrics(file) {
+      const ov = this.getSelected();
+      if (!ov || ov.type !== "text") {
+        this.toast("Select a text overlay first.", "info");
+        return;
+      }
+      if (this.isExporting()) {
+        this.toast("Stop the export before importing lyrics.", "info");
+        return;
+      }
+      if (!file) return;
+      if (file.size > 512 * 1024) {
+        this.toast("That lyrics file is too large.", "error");
+        return;
+      }
+
+      let content = "";
+      try {
+        content = (await file.text()).replace(/^\uFEFF/, "");
+      } catch (e) {
+        this.toast("Could not read that lyrics file.", "error");
+        return;
+      }
+
+      const ext = (file.name.split(".").pop() || "").toLowerCase();
+      let lines;
+      if (ext === "srt" || content.includes("-->")) {
+        lines = this.parseSrt(content);
+      } else if (ext === "lrc" || /\[\d{1,3}:\d{2}/.test(content)) {
+        lines = this.parseLrc(content);
+      } else {
+        const duration = Math.max(0, this.getDuration());
+        lines = this.parseTimedPlain(content, 0, duration || 60);
+      }
+
+      lines = lines.filter((line) => line.text && isFinite(line.start));
+      if (!lines.length) {
+        this.toast("No lyric lines found in that file.", "error");
+        return;
+      }
+
+      lines.sort((a, b) => a.start - b.start);
+      lines.forEach((line, i) => {
+        if (!(line.end > line.start)) line.end = line.start + 4;
+        if (i < lines.length - 1 && line.end > lines[i + 1].start) {
+          line.end = Math.max(line.start + 0.3, lines[i + 1].start - 0.04);
+        }
+      });
+
+      const duration = Math.max(0, this.getDuration());
+      const lastEnd = lines.reduce((max, line) => Math.max(max, line.end), 0);
+
+      ov.lines = lines;
+      ov.lyricName = file.name.replace(/\.[^.]+$/, "").slice(0, 40);
+      ov.full = true;
+      ov.start = 0;
+      ov.end = duration > 0 ? duration : Math.max(lastEnd, 10);
+      ov.text = lines.map((line) => line.text).join("\n");
+      this.syncTextName(ov);
+
+      this.updateTimelineClips();
+      this.updateEditor();
+      this.renderList();
+      this.ensurePreview(ov);
+      this.updateEditLayer();
+      this.syncVideos(true);
+      this.toast(`${lines.length} lyric lines imported.`, "success");
+    }
+
+    parseLrc(content) {
+      const entries = [];
+      content.replace(/\r/g, "").split("\n").forEach((raw) => {
+        const stamps = [...raw.matchAll(/\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g)];
+        if (!stamps.length) return;
+        const text = raw.replace(/\[[^\]]*\]/g, "").trim();
+        if (!text) return;
+
+        stamps.forEach((match) => {
+          const ms = match[3] ? parseInt(match[3].padEnd(3, "0"), 10) : 0;
+          entries.push({
+            start: parseInt(match[1], 10) * 60 + parseInt(match[2], 10) + ms / 1000,
+            text
+          });
+        });
+      });
+
+      entries.sort((a, b) => a.start - b.start);
+      const lines = [];
+      entries.forEach((entry) => {
+        const previous = lines[lines.length - 1];
+        if (previous && Math.abs(previous.start - entry.start) < 0.02) {
+          if (!previous.text.includes(entry.text)) previous.text += " / " + entry.text;
+        } else {
+          lines.push({ start: entry.start, end: entry.start + 4, text: entry.text });
+        }
+      });
+
+      lines.forEach((line, i) => {
+        line.end = i < lines.length - 1
+          ? Math.max(line.start + 0.3, lines[i + 1].start - 0.04)
+          : line.start + 6;
+      });
+      return lines;
+    }
+
+    parseSrt(content) {
+      const toSeconds = (h, m, s, ms) =>
+        Number(h) * 3600 + Number(m) * 60 + Number(s) + Number(ms.padEnd(3, "0")) / 1000;
+
+      const blocks = content.replace(/\r/g, "").split(/\n{2,}/);
+      const lines = [];
+
+      blocks.forEach((block) => {
+        const rows = block.split("\n").filter((row) => row.trim().length);
+        const timeIndex = rows.findIndex((row) => row.includes("-->"));
+        if (timeIndex < 0) return;
+
+        const match = rows[timeIndex].match(/(\d{1,3}):(\d{1,2}):(\d{1,2})[,.](\d{1,3})\s*-->\s*(\d{1,3}):(\d{1,2}):(\d{1,2})[,.](\d{1,3})/);
+        if (!match) return;
+
+        const text = rows.slice(timeIndex + 1).join(" ").replace(/\s+/g, " ").trim();
+        if (!text) return;
+
+        const start = toSeconds(match[1], match[2], match[3], match[4]);
+        let end = toSeconds(match[5], match[6], match[7], match[8]);
+        if (!(end > start)) end = start + 4;
+        lines.push({ start, end, text });
+      });
+      return lines;
+    }
+
+    parseTimedPlain(content, start, end) {
+      const rows = content.replace(/\r/g, "").split("\n").map((row) => row.trim()).filter(Boolean);
+      const total = Math.max(1, end - start);
+      const step = total / Math.max(1, rows.length);
+      return rows.map((text, i) => ({
+        text,
+        start: start + i * step,
+        end: start + (i + 1) * step
+      }));
+    }
+
     /* ---------- helpers ---------- */
 
     getSelected() {
@@ -235,6 +821,10 @@
     }
 
     getDrawSize(ov, cw, ch) {
+      if (ov.type === "text") {
+        const metrics = this.measureTextOverlay(ov, cw, ch, this.getTime());
+        return { w: Math.max(1, metrics.w * ov.scale), h: Math.max(1, metrics.h * ov.scale) };
+      }
       const iw = ov.naturalW || cw || 1;
       const ih = ov.naturalH || ch || 1;
       const fit = ov.fit === "contain" ? Math.min(cw / iw, ch / ih) : Math.max(cw / iw, ch / ih);
@@ -474,7 +1064,7 @@
       if (!this.overlays.length) {
         const empty = document.createElement("div");
         empty.className = "overlay-empty";
-        empty.innerHTML = "No overlays yet.<br><span>Add an image or video to place it over the visuals.</span>";
+        empty.innerHTML = "No overlays yet.<br><span>Add media or text to place it over the visuals.</span>";
         list.appendChild(empty);
       } else {
         this.overlays.forEach((ov) => {
@@ -490,6 +1080,8 @@
             thumb = `<img src="${escapeHtml(ov.thumb)}" alt="" />`;
           } else if (ov.type === "image") {
             thumb = `<img src="${escapeHtml(ov.url)}" alt="" />`;
+          } else if (ov.type === "text") {
+            thumb = '<span class="ov-thumb-letter">Aa</span>';
           } else {
             thumb = VIDEO_SVG;
           }
@@ -499,7 +1091,7 @@
             <span class="ov-thumb ${ov.type}">${thumb}</span>
             <span class="ov-meta">
               <strong>${escapeHtml(ov.name)}</strong>
-              <span>${timeLabel} · ${ov.type === "video" ? "Video" : "Image"}</span>
+              <span>${timeLabel} · ${TYPE_LABELS[ov.type] || "Overlay"}</span>
             </span>
             <button class="ov-mini" type="button" data-action="visibility" aria-label="${ov.visible ? "Hide" : "Show"} overlay">${ov.visible ? EYE_SVG : EYE_OFF_SVG}</button>
             <button class="ov-mini danger" type="button" data-action="remove" aria-label="Remove overlay">×</button>
@@ -527,7 +1119,11 @@
     ensurePreview(ov) {
       if (!ov) return;
       const t = this.getTime();
-      if (t < ov.start || t >= ov.end) this.seekTo(ov.start);
+      let start = ov.start;
+      if (ov.type === "text" && ov.lines && ov.lines.length) {
+        start = Math.max(ov.start, ov.lines[0].start);
+      }
+      if (t < start || t >= ov.end) this.seekTo(start);
     }
 
     markSelectedClip() {
@@ -554,10 +1150,14 @@
     updateEditor() {
       const ov = this.getSelected();
       this.dom.overlayEditor.classList.toggle("hidden", !ov);
-      if (!ov) return;
+      if (!ov) {
+        this._textEditorId = null;
+        return;
+      }
 
       this.dom.ovEditorName.textContent = ov.name;
-      this.dom.ovEditorType.textContent = ov.type === "video" ? "Video" : "Image";
+      this.dom.ovEditorType.textContent = TYPE_LABELS[ov.type] || "Overlay";
+      this.updateTextEditor(ov);
       this.dom.ovFull.checked = ov.full;
 
       const duration = Math.max(0, this.getDuration());
@@ -579,6 +1179,46 @@
       const index = this.overlays.indexOf(ov);
       this.dom.ovForward.disabled = index === 0;
       this.dom.ovBackward.disabled = index === this.overlays.length - 1;
+    }
+
+    updateTextEditor(ov) {
+      const isText = ov.type === "text";
+      this.dom.ovTextPanel.classList.toggle("hidden", !isText);
+      this.dom.ovFitRow.classList.toggle("hidden", isText);
+      if (!isText) {
+        this._textEditorId = null;
+        return;
+      }
+
+      const hasLyrics = !!(ov.lines && ov.lines.length);
+      if (hasLyrics || this._textEditorId !== ov.id || document.activeElement !== this.dom.ovText) {
+        this.dom.ovText.value = ov.text || "";
+        this._textEditorId = ov.id;
+      }
+
+      this.dom.ovText.disabled = hasLyrics;
+      this.dom.ovFont.value = ov.font || "display";
+      this.dom.ovAnim.value = ov.animation || "fade";
+      this.dom.ovFontSize.value = String(ov.fontSize || 72);
+      this.dom.ovFontSizeValue.textContent = `${Math.round(ov.fontSize || 72)}px`;
+      this.dom.ovShadow.checked = !!ov.shadow;
+      this.dom.ovStroke.checked = !!ov.stroke;
+      this.dom.ovUppercase.checked = !!ov.uppercase;
+      this.dom.ovNextLine.checked = !!ov.showNextLine;
+      this.dom.ovColor.value = ov.color || "#ffffff";
+
+      this.dom.ovColorRow.querySelectorAll("[data-color]").forEach((btn) => {
+        btn.classList.toggle("active", (btn.dataset.color || "").toLowerCase() === (ov.color || "").toLowerCase());
+      });
+      this.dom.ovAlignGroup.querySelectorAll("[data-align]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.align === (ov.align || "center"));
+      });
+
+      this.dom.ovLyricsStatus.textContent = hasLyrics
+        ? `${ov.lines.length} line${ov.lines.length === 1 ? "" : "s"}${ov.lyricName ? ` · ${ov.lyricName}` : ""}`
+        : "";
+      this.dom.ovLyricsClear.classList.toggle("hidden", !hasLyrics);
+      this.dom.ovLyricsBtn.textContent = hasLyrics ? "Replace lyrics" : "Import LRC / SRT";
     }
 
     updateTransformUI(ov) {
@@ -843,8 +1483,9 @@
       const ov = this.getSelected();
       const layer = this.dom.overlayEditLayer;
       const box = this.dom.ovBox;
+      const hasText = !ov || ov.type !== "text" || this.buildTextRows(ov, this.getTime()).length > 0;
 
-      if (!ov || !ov.ready || !ov.visible || this.isExporting() || document.fullscreenElement || !this.isActive(ov, this.getTime())) {
+      if (!ov || !ov.ready || !ov.visible || this.isExporting() || document.fullscreenElement || !hasText || !this.isActive(ov, this.getTime())) {
         layer.classList.add("hidden");
         box.classList.add("hidden");
         this.stageFrame.classList.remove("is-editing-overlay");
@@ -947,6 +1588,7 @@
 
     bind() {
       this.dom.addOverlayBtn.addEventListener("click", () => this.dom.overlayInput.click());
+      this.dom.addTextBtn.addEventListener("click", () => this.addText());
       this.dom.overlayInput.addEventListener("change", () => {
         this.loadFiles(this.dom.overlayInput.files);
       });
@@ -981,6 +1623,135 @@
         if (!item) return;
         event.preventDefault();
         this.selectOverlay(item.dataset.id);
+      });
+
+      /* ---------- text editor ---------- */
+
+      this.dom.ovText.addEventListener("input", () => {
+        const ov = this.getSelected();
+        if (!ov || ov.type !== "text" || ov.lines) return;
+        ov.text = this.dom.ovText.value;
+        this.updateEditLayer();
+      });
+
+      this.dom.ovText.addEventListener("change", () => {
+        const ov = this.getSelected();
+        if (!ov || ov.type !== "text" || ov.lines) return;
+        ov.text = this.dom.ovText.value;
+        this.syncTextName(ov);
+        this.renderList();
+        this.updateEditor();
+        this.updateEditLayer();
+      });
+
+      this.dom.ovFont.addEventListener("change", () => {
+        const ov = this.getSelected();
+        if (!ov || ov.type !== "text") return;
+        ov.font = this.dom.ovFont.value;
+        this.updateEditLayer();
+      });
+
+      this.dom.ovAnim.addEventListener("change", () => {
+        const ov = this.getSelected();
+        if (!ov || ov.type !== "text") return;
+        ov.animation = this.dom.ovAnim.value;
+        this.updateEditLayer();
+      });
+
+      this.dom.ovFontSize.addEventListener("input", () => {
+        const ov = this.getSelected();
+        if (!ov || ov.type !== "text") return;
+        ov.fontSize = clamp(parseFloat(this.dom.ovFontSize.value) || 72, 18, 160);
+        this.dom.ovFontSizeValue.textContent = `${Math.round(ov.fontSize)}px`;
+        this.updateEditLayer();
+      });
+
+      const bindTextToggle = (element, property) => {
+        element.addEventListener("change", () => {
+          const ov = this.getSelected();
+          if (!ov || ov.type !== "text") return;
+          ov[property] = element.checked;
+          this.updateEditLayer();
+        });
+      };
+      bindTextToggle(this.dom.ovShadow, "shadow");
+      bindTextToggle(this.dom.ovStroke, "stroke");
+      bindTextToggle(this.dom.ovUppercase, "uppercase");
+      bindTextToggle(this.dom.ovNextLine, "showNextLine");
+
+      this.dom.ovAlignGroup.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-align]");
+        if (!btn) return;
+        const ov = this.getSelected();
+        if (!ov || ov.type !== "text") return;
+        ov.align = btn.dataset.align;
+        this.updateEditor();
+        this.updateEditLayer();
+      });
+
+      this.dom.ovPosRow.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-pos]");
+        if (!btn) return;
+        const ov = this.getSelected();
+        if (!ov || ov.type !== "text") return;
+        ov.x = 0.5;
+        ov.y = btn.dataset.pos === "top" ? 0.18 : btn.dataset.pos === "bottom" ? 0.84 : 0.5;
+        this.updateEditLayer();
+        this.ensurePreview(ov);
+      });
+
+      this.dom.ovColorRow.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-color]");
+        if (!btn) return;
+        const ov = this.getSelected();
+        if (!ov || ov.type !== "text") return;
+        ov.color = btn.dataset.color;
+        this.updateEditor();
+        this.updateEditLayer();
+      });
+
+      this.dom.ovColor.addEventListener("input", () => {
+        const ov = this.getSelected();
+        if (!ov || ov.type !== "text") return;
+        ov.color = this.dom.ovColor.value;
+        this.updateEditLayer();
+      });
+
+      this.dom.ovPresetRow.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-preset]");
+        if (!btn) return;
+        this.applyTextPreset(btn.dataset.preset);
+      });
+
+      this.dom.ovLyricsBtn.addEventListener("click", () => {
+        const ov = this.getSelected();
+        if (!ov || ov.type !== "text") return;
+        if (this.isExporting()) {
+          this.toast("Stop the export before importing lyrics.", "info");
+          return;
+        }
+        this.dom.ovLyricsInput.value = "";
+        this.dom.ovLyricsInput.click();
+      });
+
+      this.dom.ovLyricsInput.addEventListener("change", () => {
+        const file = this.dom.ovLyricsInput.files && this.dom.ovLyricsInput.files[0];
+        this.dom.ovLyricsInput.value = "";
+        if (file) this.loadLyrics(file);
+      });
+
+      this.dom.ovLyricsClear.addEventListener("click", () => {
+        const ov = this.getSelected();
+        if (!ov || ov.type !== "text") return;
+        const first = ov.lines && ov.lines[0] ? ov.lines[0].text : "";
+        ov.lines = null;
+        ov.lyricName = "";
+        ov.text = first || "Your title";
+        this.syncTextName(ov);
+        this.updateEditor();
+        this.renderList();
+        this.updateEditLayer();
+        this.toast("Lyrics removed. The text field is editable again.", "info");
       });
 
       this.dom.ovFull.addEventListener("change", () => {

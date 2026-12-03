@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#08060e" />
   <title>Drp — Music Video Studio</title>
-  <meta name="description" content="Turn any song or video into a beat-reactive music video with image and video overlays, then download it as an MP4. Everything runs locally in your browser." />
+  <meta name="description" content="Turn any song or video into a beat-reactive music video with image, video and text overlays, synced lyrics, then download it as an MP4. Everything runs locally in your browser." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2308060e'/%3E%3Cg fill='%23ff7a59'%3E%3Crect x='6' y='13' width='3' height='10' rx='1.5'/%3E%3Crect x='11.5' y='8' width='3' height='15' rx='1.5'/%3E%3Crect x='17' y='11' width='3' height='12' rx='1.5'/%3E%3Crect x='22.5' y='6' width='3' height='17' rx='1.5'/%3E%3C/g%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -215,10 +215,16 @@
               </button>
             </div>
           </div>
-          <button id="addOverlayBtn" class="add-overlay-btn" type="button">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-            <span>Add image or video</span>
-          </button>
+          <div class="add-overlay-row">
+            <button id="addOverlayBtn" class="add-overlay-btn" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Media</span>
+            </button>
+            <button id="addTextBtn" class="add-overlay-btn" type="button" title="Add a text or lyrics overlay">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v13M9 19h6"/></svg>
+              <span>Text</span>
+            </button>
+          </div>
           <input id="overlayInput" type="file" accept="image/*,video/*,.png,.jpg,.jpeg,.webp,.gif,.avif,.bmp,.svg,.mp4,.m4v,.mov,.webm,.mkv,.ogv" multiple hidden />
 
           <div id="overlayList" class="overlay-list"></div>
@@ -228,6 +234,78 @@
               <strong id="ovEditorName">Overlay</strong>
               <span id="ovEditorType" class="mini-badge">Image</span>
             </div>
+
+            <div id="ovTextPanel" class="ov-text-panel hidden">
+              <div id="ovPresetRow" class="ov-preset-row" role="group" aria-label="Text presets">
+                <button type="button" data-preset="title">Title</button>
+                <button type="button" data-preset="artist">Artist</button>
+                <button type="button" data-preset="lyrics">Lyrics</button>
+                <button type="button" data-preset="credit">Credit</button>
+              </div>
+              <textarea id="ovText" class="ov-textarea" rows="2" maxlength="600" placeholder="Type your title, artist or credit…" spellcheck="false" aria-label="Overlay text"></textarea>
+              <div class="ov-lyrics-row">
+                <button id="ovLyricsBtn" class="ghost-btn" type="button">Import LRC / SRT</button>
+                <span id="ovLyricsStatus" class="ov-lyrics-status"></span>
+                <button id="ovLyricsClear" class="ov-mini hidden" type="button" aria-label="Remove lyrics" title="Remove lyrics">×</button>
+              </div>
+              <input id="ovLyricsInput" type="file" accept=".lrc,.srt,.txt,text/plain" hidden />
+              <div class="ov-select-row">
+                <label for="ovFont">Font
+                  <select id="ovFont" class="select-input">
+                    <option value="display">Display</option>
+                    <option value="sans">Sans</option>
+                    <option value="serif">Serif</option>
+                    <option value="mono">Mono</option>
+                  </select>
+                </label>
+                <label for="ovAnim">Animation
+                  <select id="ovAnim" class="select-input">
+                    <option value="fade">Fade</option>
+                    <option value="rise">Rise</option>
+                    <option value="typewriter">Typewriter</option>
+                    <option value="wordpop">Word pop</option>
+                    <option value="karaoke">Karaoke</option>
+                    <option value="none">None</option>
+                  </select>
+                </label>
+              </div>
+              <label class="range-row ov-size-row" for="ovFontSize"><span>Text size <b id="ovFontSizeValue">72px</b></span><input id="ovFontSize" class="range" type="range" min="18" max="160" step="1" value="72" /></label>
+              <div class="ov-row ov-checks">
+                <label class="check-row" for="ovShadow"><input id="ovShadow" type="checkbox" checked /> Shadow</label>
+                <label class="check-row" for="ovStroke"><input id="ovStroke" type="checkbox" checked /> Outline</label>
+                <label class="check-row" for="ovUppercase"><input id="ovUppercase" type="checkbox" /> Caps</label>
+                <label class="check-row" for="ovNextLine"><input id="ovNextLine" type="checkbox" /> Next line</label>
+              </div>
+              <div class="ov-option-row">
+                <span class="ov-option-label">Align</span>
+                <div id="ovAlignGroup" class="segmented segmented-sm ov-align-group">
+                  <button type="button" data-align="left">Left</button>
+                  <button class="active" type="button" data-align="center">Center</button>
+                  <button type="button" data-align="right">Right</button>
+                </div>
+              </div>
+              <div class="ov-option-row">
+                <span class="ov-option-label">Position</span>
+                <div id="ovPosRow" class="ov-quick-pos">
+                  <button type="button" data-pos="top">Top</button>
+                  <button type="button" data-pos="middle">Middle</button>
+                  <button type="button" data-pos="bottom">Bottom</button>
+                </div>
+              </div>
+              <div class="ov-option-row ov-color-row">
+                <span class="ov-option-label">Color</span>
+                <div id="ovColorRow" class="ov-swatches" role="group" aria-label="Text color">
+                  <button class="active" type="button" data-color="#ffffff" style="--sw:#ffffff" aria-label="White"></button>
+                  <button type="button" data-color="#ffd166" style="--sw:#ffd166" aria-label="Gold"></button>
+                  <button type="button" data-color="#fb7185" style="--sw:#fb7185" aria-label="Rose"></button>
+                  <button type="button" data-color="#67e8f9" style="--sw:#67e8f9" aria-label="Cyan"></button>
+                  <button type="button" data-color="#c4b5fd" style="--sw:#c4b5fd" aria-label="Violet"></button>
+                  <button type="button" data-color="#0b0710" style="--sw:#0b0710" aria-label="Black"></button>
+                </div>
+                <input id="ovColor" class="color-input" type="color" value="#ffffff" aria-label="Custom text color" />
+              </div>
+            </div>
+
             <div class="ov-row">
               <label class="check-row" for="ovFull"><input id="ovFull" type="checkbox" /> Full timeline</label>
               <button id="ovReset" class="ghost-btn" type="button">Reset layout</button>
@@ -236,7 +314,7 @@
               <label for="ovStart">Start (s)<input id="ovStart" class="num-input" type="number" min="0" step="0.1" value="0" /></label>
               <label for="ovEnd">End (s)<input id="ovEnd" class="num-input" type="number" min="0" step="0.1" value="0" /></label>
             </div>
-            <div class="ov-fit-row">
+            <div id="ovFitRow" class="ov-fit-row">
               <span>Fit</span>
               <div id="ovFitGroup" class="segmented segmented-sm">
                 <button class="active" type="button" data-fit="cover">Cover</button>
@@ -251,7 +329,7 @@
               <button id="ovBackward" class="ghost-btn" type="button">Send back</button>
               <button id="ovRemove" class="ghost-btn danger" type="button">Remove</button>
             </div>
-            <p class="hint">Drag the overlay on the preview to move it. Drag a corner to resize, or the top handle to rotate. Video overlays play muted.</p>
+            <p class="hint">Drag the overlay on the preview to move it. Drag a corner to resize, or the top handle to rotate. Text can be static or synced lyrics from an LRC/SRT file. Video overlays play muted.</p>
           </div>
           <p class="hint">Overlays are baked into the export. They stay in this browser session.</p>
         </section>

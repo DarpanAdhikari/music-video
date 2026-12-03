@@ -1,6 +1,6 @@
 # Drp — Music Video Studio
 
-Turn any song or video into a beat-reactive visualizer, place image or video overlays on top, and download the result as a video. Everything runs locally in the browser: no uploads, no accounts, no server.
+Turn any song or video into a beat-reactive visualizer, place image, video or text overlays on top, and download the result as a video. Everything runs locally in the browser: no uploads, no accounts, no server.
 
 Made by [darpanadhikari.com.np](https://darpanadhikari.com.np).
 
@@ -12,6 +12,7 @@ Made by [darpanadhikari.com.np](https://darpanadhikari.com.np).
 - **Five color themes** — Sunset, Ocean, Neon, Ember and Mono.
 - **Beat-reactive rendering** — bass, low, mid and high bands drive the animation, with spectral-flux beat detection.
 - **Image and video overlays** — add logos, artwork, titles or footage on top of the visuals. Each overlay can cover the full timeline or a custom time range.
+- **Text and lyrics overlays** — add titles, artist names, credits or synced lyrics. Import `.lrc` or `.srt` files for automatic timing, then style with fonts, colors, outlines and six entrance/emphasis animations.
 - **Stage editing** — drag to move, drag a corner to resize, use the top handle to rotate, and fine-tune fit, opacity, scale and rotation from the panel.
 - **Layer management** — reorder overlays, toggle visibility, trim or move clips on the timeline, and remove what you do not need.
 - **Three export formats** — 16:9 (1280×720), 9:16 (720×1280) and 1:1 (1080×1080).
@@ -51,16 +52,24 @@ The demo track starts rendering as soon as the page loads. Press play, pick a st
 
 ## Adding overlays
 
-1. Click **Add image or video** in the Overlays card (or the dashed lane in the timeline).
-2. The overlay is placed full-screen and covers the whole timeline by default.
+1. Click **Media** or **Text** in the Overlays card (or the dashed lane in the timeline to add media).
+2. An overlay is placed over the whole timeline by default.
 3. Select it in the layer list, then:
    - Drag it on the stage to move it.
    - Drag a corner handle to resize it.
    - Drag the round handle above the box to rotate it.
-   - Adjust **Fit**, **Opacity**, **Scale** and **Rotation** in the panel.
+   - Adjust **Opacity**, **Scale** and **Rotation** in the panel.
    - Uncheck **Full timeline** to set a start and end time, or drag / trim its clip on the timeline.
    - Use **Forward** / **Backward** to change layer order, the eye button to hide it, and **Remove** to delete it.
 4. Overlays are drawn on the canvas, so they appear in exports exactly as placed. Selection handles are editing-only and never recorded.
+
+### Text and lyrics
+
+- **Text** creates an editable title or caption layer. Switch between Title, Artist, Lyrics and Credit presets, then type directly in the panel.
+- Choose a font (Display, Sans, Serif, Mono), size, alignment, color, shadow, outline, uppercase and quick top/middle/bottom position.
+- **Animations:** Fade, Rise, Typewriter, Word Pop, Karaoke or None. Text animates from its line start and is shown fully while paused so it stays easy to edit.
+- **Lyrics:** click **Import LRC / SRT** and pick a `.lrc`, `.srt` or plain `.txt` file. LRC/SRT timestamps are used directly; plain text lines are spaced evenly across the track. Use **Next line** to show the upcoming line and **Karaoke** to fill the current line in gold as it is sung.
+- Long lines automatically shrink to fit the frame, so 9:16 reels and 1:1 posts stay readable. Drag the text on the stage to reposition it, or use the Top/Middle/Bottom buttons.
 
 Notes:
 
@@ -100,7 +109,7 @@ Notes:
 index.html                    Markup and studio layout
 src/core/app.js               Audio graph, uploads, playback, feature extraction, MP4 export
 src/visualizer/visualizer.js  Canvas engine: themes, 26 styles, shared effects
-src/overlay/overlays.js       Overlay manager: uploads, stage editing, layers, timeline, compositing
+src/overlay/overlays.js       Overlay manager: media/text, LRC/SRT lyrics, stage editing, layers, timeline, compositing
 src/export/render-worker.js   Optional OffscreenCanvas background renderer
 src/ui/styles.css             Dark glass UI, responsive layout, timeline and overlay styles
 ```
@@ -113,8 +122,8 @@ No build step or dependencies are required. The only external requests are the G
 - Audio files play through a hidden `<video>` element connected via `MediaElementAudioSourceNode`; video files use the same path but only their audio is visualized.
 - The demo is rendered with `OfflineAudioContext` and looped from an `AudioBufferSourceNode`.
 - Every animation frame reads the frequency and time-domain data, smooths the four bands, detects onsets with spectral flux, and passes the feature object to the canvas renderer.
-- Overlays are drawn onto the same canvas after the visualizer each frame, with their own position, scale, rotation, opacity and time range. Video overlays are kept in sync with playback and loop inside their clip.
-- Export combines `canvas.captureStream(30)` with a `MediaStreamDestination` tap and records via `MediaRecorder`.
+- Overlays are drawn onto the same canvas after the visualizer each frame, with their own position, scale, rotation, opacity and time range. Video overlays are kept in sync with playback and loop inside their clip. Text overlays are rendered with the Canvas 2D text API, measured to auto-fit the frame, and lyrics advance with the track time.
+- Export combines `canvas.captureStream(60)` with a `MediaStreamDestination` tap and records via `MediaRecorder`. Exports with overlays use the real-time path so every layer is composited into the recording.
 
 ## Troubleshooting
 
