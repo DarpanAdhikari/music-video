@@ -1728,6 +1728,7 @@
   // Card drag to reorder
   let draggedCard = null;
   let dragOverCard = null;
+  let lastInsertIndex = -1;
 
   dom.sidebar.addEventListener("mousedown", (event) => {
     const dragHandle = event.target.closest(".card-drag");
@@ -1739,41 +1740,89 @@
     draggedCard = card;
     card.classList.add("dragging");
 
-    const onMouseMove = (e) => {
-      if (!draggedCard) return;
-      const cards = Array.from(dom.sidebar.querySelectorAll(".card:not(.dragging)"));
-      const target = cards.find(c => {
+    // Track original position of dragged card
+    const allCards = Array.from(dom.sidebar.children);
+    const originalIndex = allCards.indexOf(draggedCard);
+    let lastInsertIndex = -1;
+
+    let onMouseMove = (e) => {
+        if (!draggedCard) return;
+
+        // Get all non-dragging cards
+        const cards = Array.from(dom.sidebar.querySelectorAll(".card:not(.dragging)"));
+
+      // Find the card directly under the mouse cursor (with generous padding)
+      let target = null;
+      for (const c of cards) {
         const rect = c.getBoundingClientRect();
-        return e.clientY >= rect.top && e.clientY <= rect.bottom;
-      });
-      if (target && target !== dragOverCard) {
-        if (dragOverCard) dragOverCard.classList.remove("drag-over");
-        dragOverCard = target;
-        target.classList.add("drag-over");
-        // Insert before or after based on mouse position
+        // Generous padding to bridge gaps between cards
+        if (e.clientY >= rect.top - 12 && e.clientY <= rect.bottom + 12) {
+          target = c;
+          break;
+        }
+      }
+
+      // Determine desired insert index
+      let insertIndex = -1;
+      let insertBefore = null;
+
+      if (target) {
         const rect = target.getBoundingClientRect();
         const midY = rect.top + rect.height / 2;
+        const targetIndex = cards.indexOf(target);
         if (e.clientY < midY) {
-          dom.sidebar.insertBefore(draggedCard, target);
+          insertIndex = targetIndex;
+          insertBefore = target;
         } else {
-          dom.sidebar.insertBefore(draggedCard, target.nextSibling);
+          insertIndex = targetIndex + 1;
+          insertBefore = target.nextSibling;
         }
-      } else if (!target) {
-        // Mouse is outside any card - check if at top or bottom
-        const allCards = Array.from(dom.sidebar.querySelectorAll(".card:not(.dragging)"));
-        if (allCards.length > 0) {
-          const firstRect = allCards[0].getBoundingClientRect();
-          const lastRect = allCards[allCards.length - 1].getBoundingClientRect();
-          if (dragOverCard) dragOverCard.classList.remove("drag-over");
-          if (e.clientY < firstRect.top) {
-            dragOverCard = allCards[0];
-            dragOverCard.classList.add("drag-over");
-            dom.sidebar.insertBefore(draggedCard, allCards[0]);
-          } else if (e.clientY > lastRect.bottom) {
-            dragOverCard = allCards[allCards.length - 1];
-            dragOverCard.classList.add("drag-over");
-            dom.sidebar.insertBefore(draggedCard, null); // Append to end
+      } else if (cards.length > 0) {
+        // Not over any card - check top/bottom/gaps
+        const firstRect = cards[0].getBoundingClientRect();
+        const lastRect = cards[cards.length - 1].getBoundingClientRect();
+
+        if (e.clientY < firstRect.top - 12) {
+          insertIndex = 0;
+          insertBefore = cards[0];
+        } else if (e.clientY > lastRect.bottom + 12) {
+          insertIndex = cards.length;
+          insertBefore = null;
+        } else {
+          // In a gap between cards - find which gap
+          for (let i = 0; i < cards.length - 1; i++) {
+            const rect1 = cards[i].getBoundingClientRect();
+            const rect2 = cards[i + 1].getBoundingClientRect();
+            const gapTop = rect1.bottom - 12;
+            const gapBottom = rect2.top + 12;
+            if (e.clientY >= gapTop && e.clientY <= gapBottom) {
+              insertIndex = i + 1;
+              insertBefore = cards[i + 1];
+              break;
+            }
           }
+        }
+      }
+
+      // Only update DOM if insert position changed AND it's different from original position
+      if (insertIndex !== -1 && insertIndex !== lastInsertIndex && insertIndex !== originalIndex) {
+        lastInsertIndex = insertIndex;
+
+        // Clear previous drag-over
+        if (dragOverCard) dragOverCard.classList.remove("drag-over");
+        dragOverCard = target || null;
+        if (target) target.classList.add("drag-over");
+
+        // Remove dragged card from current position
+        if (draggedCard.parentNode) {
+          draggedCard.parentNode.removeChild(draggedCard);
+        }
+
+        // Insert at new position
+        if (insertBefore) {
+          dom.sidebar.insertBefore(draggedCard, insertBefore);
+        } else {
+          dom.sidebar.appendChild(draggedCard);
         }
       }
     };
@@ -1786,6 +1835,7 @@
       document.removeEventListener("mouseup", onMouseUp);
       draggedCard = null;
       dragOverCard = null;
+      lastInsertIndex = -1;
       saveSettings(); // Persist order
     };
 
