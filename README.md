@@ -8,7 +8,7 @@ Made by [darpanadhikari.com.np](https://darpanadhikari.com.np).
 
 - **Any audio or video** — MP3, WAV, OGG, FLAC, M4A, AAC, Opus, MP4, MOV, WebM, MKV and more (whatever the browser can decode).
 - **Video uploads use only the audio track.** The original footage is replaced by the generated visuals.
-- **Six visual styles** — Aurora, Spectrum, Particles, Orbit, Warp and Retro.
+- **26 visual styles, organized by genre** — filter the Visual style card by Pop, Lofi, Devotional, Classical, Folk, EDM, Rock, Hip-Hop, Ambient or Retro. See [Visual styles by genre](#visual-styles-by-genre).
 - **Five color themes** — Sunset, Ocean, Neon, Ember and Mono.
 - **Beat-reactive rendering** — bass, low, mid and high bands drive the animation, with spectral-flux beat detection.
 - **Image and video overlays** — add logos, artwork, titles or footage on top of the visuals. Each overlay can cover the full timeline or a custom time range.
@@ -16,7 +16,25 @@ Made by [darpanadhikari.com.np](https://darpanadhikari.com.np).
 - **Layer management** — reorder overlays, toggle visibility, trim or move clips on the timeline, and remove what you do not need.
 - **Three export formats** — 16:9 (1280×720), 9:16 (720×1280) and 1:1 (1080×1080).
 - **MP4 export** — H.264 video with audio where the browser supports it, WebM fallback otherwise. Overlays are composited into the exported frames.
+- **High-quality post-processing** — when ffmpeg.wasm is available, exports are re-encoded at CRF 18 with the slow preset for a cleaner, higher-bitrate result.
 - **Built-in demo track** — “Midnight Groove” is synthesized locally so the studio works before you upload anything.
+
+## Visual styles by genre
+
+Use the chips above the style grid to filter. Every style is driven by the same live audio features, so you can switch styles while recording.
+
+| Genre | Styles |
+| --- | --- |
+| Pop | Spectrum, Particles, Bubbles, Confetti, Rings |
+| Lofi | Rain, Cozy, Tape |
+| Devotional | Halo, Diya |
+| Classical | Ink, Stained Glass |
+| Folk | Mandala, Petals |
+| EDM | Warp, Tunnel, Lasers |
+| Rock | Shockwave, Electric |
+| Hip-Hop | Splatter, Subwoofer |
+| Ambient | Aurora, Orbit, Nebula |
+| Retro | Retro, VHS |
 
 ## Getting started
 
@@ -72,20 +90,22 @@ Notes:
 | --- | --- |
 | `Space` | Play / pause |
 | `←` / `→` | Seek 5 seconds |
-| `1`–`6` | Switch visual style |
+| `1`–`6` | Switch to Aurora, Spectrum, Particles, Orbit, Warp or Retro |
+| `[` / `]` | Cycle through every visual style |
 | `F` | Fullscreen |
 
 ## Project structure
 
 ```
-index.html      Markup and studio layout
-styles.css      Dark glass UI, responsive layout, timeline and overlay styles
-visualizer.js   Canvas engine: themes, styles, shared effects
-overlays.js     Overlay manager: uploads, stage editing, layers, timeline, compositing
-app.js          Audio graph, uploads, playback, feature extraction, MP4 export
+index.html                    Markup and studio layout
+src/core/app.js               Audio graph, uploads, playback, feature extraction, MP4 export
+src/visualizer/visualizer.js  Canvas engine: themes, 26 styles, shared effects
+src/overlay/overlays.js       Overlay manager: uploads, stage editing, layers, timeline, compositing
+src/export/render-worker.js   Optional OffscreenCanvas background renderer
+src/ui/styles.css             Dark glass UI, responsive layout, timeline and overlay styles
 ```
 
-No build step or dependencies are required. The only external request is the Google Fonts stylesheet; the app itself works offline once cached.
+No build step or dependencies are required. The only external requests are the Google Fonts stylesheet and the optional ffmpeg.wasm CDN scripts used for high-quality export; the studio still works offline with the real-time encoder if they are unavailable.
 
 ## How it works
 

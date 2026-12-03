@@ -49,6 +49,7 @@
     demoBtn: $("demoBtn"),
     styleName: $("styleName"),
     styleGrid: $("styleGrid"),
+    genreRow: $("genreRow"),
     themeName: $("themeName"),
     themeRow: $("themeRow"),
     intensity: $("intensity"),
@@ -114,8 +115,20 @@
 
   const STYLE_NAMES = {
     aurora: "Aurora", spectrum: "Spectrum", particles: "Particles",
-    orbit: "Orbit", warp: "Warp", retro: "Retro"
+    orbit: "Orbit", warp: "Warp", retro: "Retro",
+    bubbles: "Bubbles", confetti: "Confetti", rings: "Rings",
+    rain: "Rain", cozy: "Cozy", tape: "Tape",
+    halo: "Halo", diya: "Diya",
+    ink: "Ink", stainedglass: "Stained Glass",
+    mandala: "Mandala", petals: "Petals",
+    tunnel: "Tunnel", lasers: "Lasers",
+    shockwave: "Shockwave", electric: "Electric",
+    splatter: "Splatter", subwoofer: "Subwoofer",
+    nebula: "Nebula", vhs: "VHS"
   };
+
+  // The background worker ships a compact visualizer with these styles only.
+  const WORKER_STYLES = new Set(["aurora", "spectrum", "particles", "orbit", "warp", "retro"]);
 
   function rgba(hex, a) {
     let h = hex.replace("#", "");
@@ -215,10 +228,31 @@
     state.style = name;
     viz.setStyle(name);
     dom.styleName.textContent = STYLE_NAMES[name];
+    if (activeGenre !== "all") {
+      const btn = dom.styleGrid.querySelector(`.style-btn[data-style="${name}"]`);
+      if (btn && !(btn.dataset.genre || "").split(/\s+/).includes(activeGenre)) {
+        setGenreFilter("all");
+      }
+    }
     dom.styleGrid.querySelectorAll(".style-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.style === name);
     });
     if (!silent) saveSettings();
+  }
+
+  let activeGenre = "all";
+
+  function setGenreFilter(genre) {
+    if (!dom.genreRow) return;
+    activeGenre = genre || "all";
+    dom.genreRow.querySelectorAll(".genre-chip").forEach((chip) => {
+      chip.classList.toggle("active", chip.dataset.genre === activeGenre);
+    });
+    dom.styleGrid.querySelectorAll(".style-btn").forEach((btn) => {
+      const genres = (btn.dataset.genre || "").split(/\s+/);
+      const show = activeGenre === "all" || genres.includes(activeGenre);
+      btn.classList.toggle("hidden", !show);
+    });
   }
 
   function applyIntensity(value, silent) {
@@ -1116,8 +1150,7 @@
     if (!fmt) { toast("Video recording is not supported in this browser.", "error"); return; }
 
     // Try background worker first, fall back to real-time if not supported
-    const useWorker = typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined';
-    console.log('Export: useWorker=', useWorker, 'fmt=', fmt);
+    const useWorker = typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && WORKER_STYLES.has(state.style);
     if (useWorker) {
       try {
         await startExportWorker(fmt);
@@ -1902,6 +1935,14 @@
     applyStyle(btn.dataset.style);
   });
 
+  if (dom.genreRow) {
+    dom.genreRow.addEventListener("click", (event) => {
+      const chip = event.target.closest("[data-genre]");
+      if (!chip) return;
+      setGenreFilter(chip.dataset.genre);
+    });
+  }
+
   dom.themeRow.addEventListener("click", (event) => {
     const btn = event.target.closest("[data-theme]");
     if (!btn) return;
@@ -1943,6 +1984,11 @@
       toggleFullscreen();
     } else if (/^[1-6]$/.test(event.key)) {
       applyStyle(["aurora", "spectrum", "particles", "orbit", "warp", "retro"][Number(event.key) - 1]);
+    } else if (event.key === "[" || event.key === "]") {
+      const names = Object.keys(STYLE_NAMES);
+      const idx = names.indexOf(state.style);
+      const next = (idx + (event.key === "]" ? 1 : -1) + names.length) % names.length;
+      applyStyle(names[next]);
     }
   });
 
@@ -1956,6 +2002,7 @@
     loadSettings();
     applyTheme(state.theme, true);
     applyStyle(state.style, true);
+    setGenreFilter("all");
     applyIntensity(state.intensity, true);
     applyAspect(state.aspect, true);
     updateVolumeUI();
