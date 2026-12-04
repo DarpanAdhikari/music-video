@@ -325,11 +325,12 @@
             <label class="range-row" for="ovScale"><span>Scale <b id="ovScaleValue">100%</b></span><input id="ovScale" class="range" type="range" min="0.1" max="3" step="0.01" value="1" /></label>
             <label class="range-row" for="ovRotation"><span>Rotation <b id="ovRotationValue">0°</b></span><input id="ovRotation" class="range" type="range" min="-180" max="180" step="1" value="0" /></label>
             <div class="ov-actions">
+              <button id="ovDuplicate" class="ghost-btn" type="button" title="Duplicate the selected overlay (Ctrl/⌘+D)">Duplicate</button>
               <button id="ovForward" class="ghost-btn" type="button">Bring forward</button>
               <button id="ovBackward" class="ghost-btn" type="button">Send back</button>
               <button id="ovRemove" class="ghost-btn danger" type="button">Remove</button>
             </div>
-            <p class="hint">Drag the overlay on the preview to move it. Drag a corner to resize, or the top handle to rotate. Text can be static or synced lyrics from an LRC/SRT file. Video overlays play muted.</p>
+            <p class="hint">Drag the overlay on the preview to move it. Drag a corner to resize, or the top handle to rotate. Text can be static or synced lyrics from an LRC/SRT file. Video overlays play muted. Use Ctrl/⌘+C and Ctrl/⌘+V to copy a clip and paste it right after itself — each copy stays fully editable.</p>
           </div>
           <p class="hint">Overlays are baked into the export. They stay in this browser session.</p>
         </section>

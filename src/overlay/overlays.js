@@ -100,6 +100,7 @@
       this.overlays = [];
       this.selectedId = null;
       this.seq = 0;
+      this.clipboard = null;
       this.drag = null;
       this.tlDrag = null;
       this.scrub = null;
@@ -151,6 +152,7 @@
         ovScaleValue: $("ovScaleValue"),
         ovRotation: $("ovRotation"),
         ovRotationValue: $("ovRotationValue"),
+        ovDuplicate: $("ovDuplicate"),
         ovForward: $("ovForward"),
         ovBackward: $("ovBackward"),
         ovRemove: $("ovRemove"),
@@ -171,6 +173,7 @@
 
       this._onDragMove = this.onDragMove.bind(this);
       this._onDragEnd = this.onDragEnd.bind(this);
+      this._onKeyDown = this.onKeyDown.bind(this);
       this._onTimelineMove = this.onTimelineMove.bind(this);
       this._onTimelineEnd = this.onTimelineEnd.bind(this);
       this._onScrubMove = this.onScrubMove.bind(this);
@@ -935,8 +938,17 @@
 
       this.overlays.unshift(ov);
       this.selectedId = ov.id;
+      this.loadMedia(ov);
+      this.renderList();
+      this.buildTimeline();
+      this.updateEditor();
+      this.updateEditLayer();
+    }
 
-      if (type === "image") {
+    loadMedia(ov) {
+      if (!ov || !ov.url) return;
+
+      if (ov.type === "image") {
         const img = new Image();
         img.decoding = "async";
         img.alt = "";
@@ -951,45 +963,164 @@
         };
         img.onerror = () => {
           if (!this.overlays.includes(ov)) return;
-          this.toast(`Could not load "${file.name}".`, "error");
+          this.toast(`Could not load "${ov.name}".`, "error");
           this.removeOverlay(ov.id, true);
         };
         img.src = ov.url;
         ov.el = img;
-      } else {
-        const video = document.createElement("video");
-        video.muted = true;
-        video.loop = true;
-        video.playsInline = true;
-        video.preload = "auto";
-        video.src = ov.url;
-        video.addEventListener("loadedmetadata", () => {
-          if (!this.overlays.includes(ov)) return;
-          ov.duration = isFinite(video.duration) ? video.duration : 0;
-        });
-        video.addEventListener("loadeddata", () => {
-          if (!this.overlays.includes(ov)) return;
-          ov.ready = true;
-          ov.naturalW = video.videoWidth || 0;
-          ov.naturalH = video.videoHeight || 0;
-          this.captureVideoThumb(ov);
-          this.renderList();
-          this.updateTimelineClips();
-          this.updateEditLayer();
-        });
-        video.addEventListener("error", () => {
-          if (!this.overlays.includes(ov)) return;
-          this.toast(`Could not decode "${file.name}".`, "error");
-          this.removeOverlay(ov.id, true);
-        });
-        this.dom.overlayMedia.appendChild(video);
-        ov.el = video;
+        return;
       }
+
+      if (ov.type !== "video") return;
+
+      const video = document.createElement("video");
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.preload = "auto";
+      video.src = ov.url;
+      video.addEventListener("loadedmetadata", () => {
+        if (!this.overlays.includes(ov)) return;
+        ov.duration = isFinite(video.duration) ? video.duration : 0;
+      });
+      video.addEventListener("loadeddata", () => {
+        if (!this.overlays.includes(ov)) return;
+        ov.ready = true;
+        ov.naturalW = video.videoWidth || 0;
+        ov.naturalH = video.videoHeight || 0;
+        if (!ov.thumb) this.captureVideoThumb(ov);
+        this.renderList();
+        this.updateTimelineClips();
+        this.updateEditLayer();
+      });
+      video.addEventListener("error", () => {
+        if (!this.overlays.includes(ov)) return;
+        this.toast(`Could not decode "${ov.name}".`, "error");
+        this.removeOverlay(ov.id, true);
+      });
+      this.dom.overlayMedia.appendChild(video);
+      ov.el = video;
+    }
+
+    /* ---------- copy / paste ---------- */
+
+    snapshotOverlay(ov) {
+      const snapshot = {};
+      Object.keys(ov).forEach((key) => {
+        if (key === "id" || key === "el" || key.charAt(0) === "_") return;
+        snapshot[key] = key === "lines" && ov.lines
+          ? ov.lines.map((line) => ({ ...line }))
+          : ov[key];
+      });
+      return snapshot;
+    }
+
+    copySelected() {
+      if (this.isExporting()) {
+        this.toast("Stop the export before copying an overlay.", "info");
+        return false;
+      }
+      const ov = this.getSelected();
+      if (!ov) {
+        this.toast("Select an overlay to copy.", "info");
+        return false;
+      }
+
+      const previous = this.clipboard;
+      this.clipboard = { data: this.snapshotOverlay(ov), anchorEnd: ov.end };
+      if (previous && previous.data && previous.data.url) this.releaseUrl(previous.data.url);
+      this.toast(`"${ov.name}" copied. Press Ctrl/⌘+V to paste it after this clip.`, "success");
+      return true;
+    }
+
+    pasteClipboard() {
+      if (this.isExporting()) {
+        this.toast("Stop the export before pasting an overlay.", "info");
+        return false;
+      }
+      if (!this.clipboard) {
+        this.toast("Copy an overlay first with Ctrl/⌘+C.", "info");
+        return false;
+      }
+
+      const copy = this.pasteSnapshot(this.clipboard.data, this.clipboard.anchorEnd);
+      if (copy) this.clipboard.anchorEnd = copy.end;
+      return !!copy;
+    }
+
+    duplicateSelected() {
+      if (this.isExporting()) {
+        this.toast("Stop the export before duplicating an overlay.", "info");
+        return false;
+      }
+      const ov = this.getSelected();
+      if (!ov) return false;
+      return !!this.pasteSnapshot(this.snapshotOverlay(ov), ov.end, "Duplicated");
+    }
+
+    pasteSnapshot(snapshot, anchorEnd, action = "Pasted") {
+      if (!snapshot) return null;
+      if (this.overlays.length >= MAX_OVERLAYS) {
+        this.toast(`You can add up to ${MAX_OVERLAYS} overlays.`, "info");
+        return null;
+      }
+
+      const duration = Math.max(0, this.getDuration());
+      const full = !!snapshot.full;
+      const sourceStart = Number.isFinite(snapshot.start) ? snapshot.start : 0;
+      const sourceEnd = Number.isFinite(snapshot.end) ? snapshot.end : sourceStart + 3;
+      let length = Math.max(MIN_CLIP, sourceEnd - sourceStart);
+      if (duration > 0) length = Math.min(length, duration);
+
+      let start = 0;
+      if (!full) {
+        start = Math.max(0, Number.isFinite(anchorEnd) ? anchorEnd : sourceEnd);
+        if (duration > 0 && start + length > duration + 0.001) start = 0;
+        if (duration > 0) start = clamp(start, 0, Math.max(0, duration - length));
+      }
+
+      let end = duration > 0 ? Math.min(duration, start + length) : start + length;
+      if (full && duration > 0) {
+        start = 0;
+        end = duration;
+      }
+      if (!(end > start)) end = start + Math.max(MIN_CLIP, length);
+
+      const copy = this.snapshotOverlay(snapshot);
+      copy.id = `ov-${++this.seq}`;
+      const baseName = String(copy.name || "Overlay").replace(/ copy(?:\s+\d+)?$/i, "").trim() || "Overlay";
+      copy.name = `${baseName.slice(0, 57)} copy`;
+      copy.start = start;
+      copy.end = end;
+      copy.full = full;
+      copy.ready = copy.type === "text";
+      copy.el = null;
+      copy._lastSync = 0;
+
+      if (copy.lines && copy.lines.length) {
+        const offset = start - sourceStart;
+        copy.lines = copy.lines.map((line) => ({ ...line, start: line.start + offset, end: line.end + offset }));
+      }
+
+      this.overlays.unshift(copy);
+      this.selectedId = copy.id;
+      if (copy.type !== "text") this.loadMedia(copy);
 
       this.renderList();
       this.buildTimeline();
       this.updateEditor();
+      this.ensurePreview(copy);
       this.updateEditLayer();
+      this.syncVideos(true);
+      this.toast(`${action} "${copy.name}" at ${formatTime(copy.start)}.`, "success");
+      return copy;
+    }
+
+    releaseUrl(url) {
+      if (!url) return;
+      if (this.overlays.some((ov) => ov.url === url)) return;
+      if (this.clipboard && this.clipboard.data && this.clipboard.data.url === url) return;
+      URL.revokeObjectURL(url);
     }
 
     removeOverlay(id, silent) {
@@ -1003,7 +1134,7 @@
         ov.el.load();
         ov.el.remove();
       }
-      if (ov.url) URL.revokeObjectURL(ov.url);
+      const url = ov.url;
       ov.el = null;
 
       this.overlays.splice(index, 1);
@@ -1011,6 +1142,7 @@
         const next = this.overlays[Math.min(index, this.overlays.length - 1)];
         this.selectedId = next ? next.id : null;
       }
+      if (url) this.releaseUrl(url);
 
       this.renderList();
       this.buildTimeline();
@@ -1586,7 +1718,31 @@
 
     /* ---------- events ---------- */
 
+    onKeyDown(event) {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.repeat) return;
+      const target = event.target;
+      const tag = (target.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || target.isContentEditable) return;
+
+      const key = String(event.key || "").toLowerCase();
+      const code = String(event.code || "");
+      if (code === "KeyC" || key === "c") {
+        if (!this.getSelected()) return;
+        event.preventDefault();
+        this.copySelected();
+      } else if (code === "KeyV" || key === "v") {
+        if (!this.clipboard) return;
+        event.preventDefault();
+        this.pasteClipboard();
+      } else if (code === "KeyD" || key === "d") {
+        if (!this.getSelected()) return;
+        event.preventDefault();
+        this.duplicateSelected();
+      }
+    }
+
     bind() {
+      window.addEventListener("keydown", this._onKeyDown);
       this.dom.addOverlayBtn.addEventListener("click", () => this.dom.overlayInput.click());
       this.dom.addTextBtn.addEventListener("click", () => this.addText());
       this.dom.overlayInput.addEventListener("change", () => {
@@ -1817,6 +1973,8 @@
         this.updateEditor();
         this.updateEditLayer();
       });
+
+      this.dom.ovDuplicate.addEventListener("click", () => this.duplicateSelected());
 
       this.dom.ovForward.addEventListener("click", () => {
         const ov = this.getSelected();

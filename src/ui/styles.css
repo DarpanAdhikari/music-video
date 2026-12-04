@@ -1124,8 +1124,8 @@ body.ov-dragging { user-select: none; -webkit-user-select: none; }
 .segmented-sm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 2px; border-radius: 9px; }
 .segmented-sm button { padding: 5px 9px; font-size: 8.5px; border-radius: 6px; }
 
-.ov-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
-.ov-actions .ghost-btn { flex: 1; padding: 6px 8px; font-size: 8.5px; }
+.ov-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-top: 7px; }
+.ov-actions .ghost-btn { padding: 6px 8px; font-size: 8.5px; }
 .ghost-btn.danger { color: #fca5a5; border-color: rgba(248, 113, 113, 0.25); }
 .ghost-btn.danger:hover { background: rgba(239, 68, 68, 0.14); color: #fecaca; border-color: rgba(248, 113, 113, 0.45); }
 .ghost-btn:disabled { opacity: 0.35; pointer-events: none; }

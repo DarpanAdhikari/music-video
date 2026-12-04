@@ -14,7 +14,7 @@ Made by [darpanadhikari.com.np](https://darpanadhikari.com.np).
 - **Image and video overlays** — add logos, artwork, titles or footage on top of the visuals. Each overlay can cover the full timeline or a custom time range.
 - **Text and lyrics overlays** — add titles, artist names, credits or synced lyrics. Import `.lrc` or `.srt` files for automatic timing, then style with fonts, colors, outlines and six entrance/emphasis animations.
 - **Stage editing** — drag to move, drag a corner to resize, use the top handle to rotate, and fine-tune fit, opacity, scale and rotation from the panel.
-- **Layer management** — reorder overlays, toggle visibility, trim or move clips on the timeline, and remove what you do not need.
+- **Layer management** — reorder overlays, toggle visibility, trim or move clips on the timeline, copy and duplicate clips, and remove what you do not need. Duplicated clips keep the original styling and duration but stay fully independent.
 - **Three export formats** — 16:9 (1280×720), 9:16 (720×1280) and 1:1 (1080×1080).
 - **MP4 export** — H.264 video with audio where the browser supports it, WebM fallback otherwise. Overlays are composited into the exported frames.
 - **High-quality post-processing** — when ffmpeg.wasm is available, exports are re-encoded at CRF 18 with the slow preset for a cleaner, higher-bitrate result.
@@ -70,6 +70,12 @@ The demo track starts rendering as soon as the page loads. Press play, pick a st
 - **Animations:** Fade, Rise, Typewriter, Word Pop, Karaoke or None. Text animates from its line start and is shown fully while paused so it stays easy to edit.
 - **Lyrics:** click **Import LRC / SRT** and pick a `.lrc`, `.srt` or plain `.txt` file. LRC/SRT timestamps are used directly; plain text lines are spaced evenly across the track. Use **Next line** to show the upcoming line and **Karaoke** to fill the current line in gold as it is sung.
 - Long lines automatically shrink to fit the frame, so 9:16 reels and 1:1 posts stay readable. Drag the text on the stage to reposition it, or use the Top/Middle/Bottom buttons.
+
+### Copying and duplicating clips
+
+- Select an overlay and press **Ctrl/⌘+C**, then **Ctrl/⌘+V** to paste an independent copy immediately after the original clip. Pressing paste again continues the chain after the last paste.
+- **Duplicate** in the overlay panel (or **Ctrl/⌘+D**) does the same in one click.
+- The copy keeps the source clip's length, position, styling, animation, text and media, but it is a separate layer: moving it, trimming it, retyping its text or deleting it never changes the original. Lyrics copies shift their line timing with the new clip start.
 
 Notes:
 
