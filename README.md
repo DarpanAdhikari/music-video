@@ -17,8 +17,11 @@ Made by [darpanadhikari.com.np](https://darpanadhikari.com.np).
 - **Layer management** — reorder overlays, toggle visibility, trim or move clips on the timeline, copy and duplicate clips, and remove what you do not need. Copies sit on the original's timeline track, keep its styling and duration, and stay fully independent.
 - **Three export formats** — 16:9 (1280×720), 9:16 (720×1280) and 1:1 (1080×1080).
 - **MP4 export** — H.264 video with audio where the browser supports it, WebM fallback otherwise. Overlays are composited into the exported frames.
-- **High-quality post-processing** — when ffmpeg.wasm is available, exports are re-encoded at CRF 18 with the slow preset for a cleaner, higher-bitrate result.
+- **High-quality post-processing** — when ffmpeg.wasm is available, exports can be re-encoded at CRF 20 with the veryfast preset for a cleaner, higher-bitrate result (opt-in via the **High-quality re-encode** checkbox in the Export card).
 - **Built-in demo track** — “Midnight Groove” is synthesized locally so the studio works before you upload anything.
+- **Multiple exports per session** — every click of **Export MP4** creates a new version that stays in the **Exported versions** list until you remove it.
+- **Optional Drp clips on download** — when downloading, a dialog lets you prepend or append the bundled **Follow** or **Subscribe** clip (from `src/appent-videos/`) or insert it at a custom point. You can also download the raw exported file unchanged.
+- **Choose save location and filename** — uses the browser's Save As picker when available, with a fallback to the standard download link.
 
 ## Visual styles by genre
 
@@ -90,7 +93,13 @@ Notes:
 2. Add and arrange any overlays.
 3. Click **Export MP4** (or **Export WEBM** if MP4 recording is unavailable).
 4. Keep the tab visible while recording — export happens in real time, so a 3-minute song takes about 3 minutes.
-5. When the track ends (or you click **Stop & save**), the result appears below the button. Click **Download**.
+5. When the track ends (or you click **Stop & save**), the result is added to the **Exported versions** list below the button.
+6. Click **Download** on any version. A dialog opens where you can:
+   - **Choose a filename** and pick the save folder (Save As picker) or use the standard download.
+   - **Toggle “Add a Drp clip”** to prepend/append/insert the Follow or Subscribe clip (about 8 seconds each).
+   - **Position:** Beginning, End, or Between (with a slider to set the insert point).
+   - Uncheck “Add a Drp clip” to download the raw exported file.
+7. You can export as many versions as you like — earlier versions stay in the list until you remove them individually or click **Clear all**.
 
 Notes:
 
@@ -131,6 +140,15 @@ No build step or dependencies are required. The only external requests are the G
 - Every animation frame reads the frequency and time-domain data, smooths the four bands, detects onsets with spectral flux, and passes the feature object to the canvas renderer.
 - Overlays are drawn onto the same canvas after the visualizer each frame, with their own position, scale, rotation, opacity and time range. Video overlays are kept in sync with playback and loop inside their clip. Text overlays are rendered with the Canvas 2D text API, measured to auto-fit the frame, and lyrics advance with the track time.
 - Export combines `canvas.captureStream(60)` with a `MediaStreamDestination` tap and records via `MediaRecorder`. Exports with overlays use the real-time path so every layer is composited into the recording.
+
+## Bundled clips for download
+
+The `src/appent-videos/` folder contains two short clips that can be appended to exports at download time:
+
+- **follow.mp4** — 7.9 s, 1280×720, H.264/AAC
+- **subscribe.mp4** — 8.0 s, 640×360, H.264/AAC
+
+When you open the download dialog, you can choose one of these clips and place it at the beginning, end, or a custom point inside your video. The clips are re-encoded on the fly to match your export resolution and frame rate (30 fps, yuv420p). If you don't want a clip, just switch the toggle off and the original exported file downloads unchanged.
 
 ## Troubleshooting
 

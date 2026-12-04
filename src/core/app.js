@@ -59,11 +59,33 @@
     exportBtnLabel: $("exportBtnLabel"),
     exportHint: $("exportHint"),
     exportFormatBadge: $("exportFormatBadge"),
+    hqToggle: $("hqToggle"),
     resultCard: $("resultCard"),
-    resultName: $("resultName"),
-    resultSize: $("resultSize"),
-    downloadLink: $("downloadLink"),
-    discardBtn: $("discardBtn"),
+    resultList: $("resultList"),
+    clearResultsBtn: $("clearResultsBtn"),
+    downloadModal: $("downloadModal"),
+    downloadSubtitle: $("downloadSubtitle"),
+    downloadName: $("downloadName"),
+    downloadExt: $("downloadExt"),
+    downloadNameHint: $("downloadNameHint"),
+    appendToggle: $("appendToggle"),
+    appendPanel: $("appendPanel"),
+    clipPicker: $("clipPicker"),
+    appendPosition: $("appendPosition"),
+    betweenRow: $("betweenRow"),
+    betweenSlider: $("betweenSlider"),
+    betweenValue: $("betweenValue"),
+    betweenMaxLabel: $("betweenMaxLabel"),
+    appendHint: $("appendHint"),
+    downloadError: $("downloadError"),
+    downloadProgress: $("downloadProgress"),
+    downloadProgressLabel: $("downloadProgressLabel"),
+    downloadProgressPct: $("downloadProgressPct"),
+    downloadProgressBar: $("downloadProgressBar"),
+    downloadPreviewWrap: $("downloadPreviewWrap"),
+    downloadClose: $("downloadClose"),
+    downloadCancel: $("downloadCancel"),
+    downloadConfirm: $("downloadConfirm"),
     toast: $("toast"),
     toastMsg: $("toastMsg"),
     toastClose: $("toastClose"),
@@ -101,7 +123,13 @@
     demoStartAt: 0,
     mediaUrl: null,
     coverUrl: null,
-    resultUrl: null,
+    results: [],
+    resultSeq: 0,
+    downloadTargetId: null,
+    appendPosition: "end",
+    isComposing: false,
+    exportDims: { w: 1280, h: 720 },
+    exportDuration: 0,
     exportStartedAt: 0,
     mediaRecorder: null,
     recordedChunks: [],
@@ -745,7 +773,6 @@
 
     pausePlayback();
     stopDemoSource();
-    clearResult();
     if (state.mediaUrl) URL.revokeObjectURL(state.mediaUrl);
     if (state.coverUrl) URL.revokeObjectURL(state.coverUrl);
     state.mediaUrl = URL.createObjectURL(file);
@@ -1110,13 +1137,342 @@
     dom.exportHint.textContent = "Records the full track with audio in real time.";
   }
 
-  function clearResult() {
-    if (state.resultUrl) {
-      URL.revokeObjectURL(state.resultUrl);
-      state.resultUrl = null;
+  /* ---------- exported versions ---------- */
+
+  const APPEND_CLIPS = {
+    follow: {
+      id: "follow",
+      label: "Follow",
+      src: "src/appent-videos/follow.mp4",
+      duration: 7.93,
+      width: 1280,
+      height: 720,
+      blob: null
+    },
+    subscribe: {
+      id: "subscribe",
+      label: "Subscribe",
+      src: "src/appent-videos/subscribe.mp4",
+      duration: 8.042667,
+      width: 640,
+      height: 360,
+      blob: null
     }
-    dom.resultCard.classList.add("hidden");
-    dom.downloadLink.removeAttribute("href");
+  };
+
+  function getResult(id) {
+    return state.results.find((result) => result.id === id) || null;
+  }
+
+  function stripVideoExtension(name) {
+    return String(name || "").replace(/\.(mp4|webm|mov|m4v)$/i, "");
+  }
+
+  function normalizeDownloadName(raw, ext) {
+    let base = stripVideoExtension(raw)
+      .replace(/[\\/:*?"<>|]+/g, "-")
+      .replace(/\s+/g, " ")
+      .replace(/[. ]+$/g, "")
+      .trim()
+      .slice(0, 90);
+    if (!base) base = "drp-video";
+    return `${base}.${ext}`;
+  }
+
+  function renderResults() {
+    dom.resultList.textContent = "";
+    if (!state.results.length) {
+      dom.resultCard.classList.add("hidden");
+      return;
+    }
+    dom.resultCard.classList.remove("hidden");
+    [...state.results].reverse().forEach((result) => {
+      const item = document.createElement("li");
+      item.className = "result-item";
+      item.dataset.resultId = result.id;
+
+      const info = document.createElement("div");
+      info.className = "result-info";
+      const name = document.createElement("strong");
+      name.textContent = result.name;
+      name.title = result.name;
+      const meta = document.createElement("span");
+      meta.textContent = `${formatBytes(result.size)} · ${formatTime(result.duration)} · ${result.aspect}`;
+      info.append(name, meta);
+
+      const actions = document.createElement("div");
+      actions.className = "result-actions";
+      const download = document.createElement("button");
+      download.type = "button";
+      download.className = "download-btn";
+      download.dataset.action = "download";
+      download.textContent = "Download";
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "result-remove";
+      remove.dataset.action = "remove";
+      remove.textContent = "×";
+      remove.title = "Remove this version";
+      remove.setAttribute("aria-label", `Remove ${result.name}`);
+      actions.append(download, remove);
+
+      item.append(info, actions);
+      dom.resultList.appendChild(item);
+    });
+  }
+
+  function addResult(blob, name, ext) {
+    const result = {
+      id: `result-${Date.now()}-${++state.resultSeq}`,
+      name,
+      ext,
+      blob,
+      size: blob.size,
+      url: URL.createObjectURL(blob),
+      duration: state.exportDuration || state.duration || 0,
+      aspect: state.aspect,
+      width: state.exportDims.w,
+      height: state.exportDims.h,
+      createdAt: Date.now()
+    };
+    state.results.push(result);
+    renderResults();
+    dom.resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return result;
+  }
+
+  function removeResult(id) {
+    const index = state.results.findIndex((result) => result.id === id);
+    if (index < 0) return;
+    const [result] = state.results.splice(index, 1);
+    URL.revokeObjectURL(result.url);
+    if (state.downloadTargetId === id) closeDownloadModal(true);
+    renderResults();
+    toast("Exported version removed.", "info");
+  }
+
+  function clearResults() {
+    if (!state.results.length) return;
+    state.results.forEach((result) => URL.revokeObjectURL(result.url));
+    state.results = [];
+    closeDownloadModal(true);
+    renderResults();
+    toast("All exported versions cleared.", "info");
+  }
+
+  /* ---------- download dialog ---------- */
+
+  function selectedClipId() {
+    const checked = dom.clipPicker.querySelector('input[name="appendClip"]:checked');
+    return checked ? checked.value : "follow";
+  }
+
+  function updateClipSelection() {
+    dom.clipPicker.querySelectorAll(".clip-option").forEach((option) => {
+      const input = option.querySelector('input[name="appendClip"]');
+      option.classList.toggle("selected", !!(input && input.checked));
+    });
+  }
+
+  function updateAppendHint() {
+    if (!dom.appendToggle.checked) {
+      dom.appendHint.textContent = "No clip will be added — the exported version downloads unchanged.";
+      return;
+    }
+    const clip = APPEND_CLIPS[selectedClipId()] || APPEND_CLIPS.follow;
+    if (state.appendPosition === "start") {
+      dom.appendHint.textContent = `${clip.label} plays before your video. The final file is saved as MP4.`;
+    } else if (state.appendPosition === "between") {
+      const at = parseFloat(dom.betweenSlider.value) || 0;
+      dom.appendHint.textContent = `${clip.label} plays in the middle at ${formatTime(at)}. The final file is saved as MP4.`;
+    } else {
+      dom.appendHint.textContent = `${clip.label} plays after your video. The final file is saved as MP4.`;
+    }
+  }
+
+  function setAppendEnabled(enabled) {
+    dom.appendPanel.classList.toggle("is-off", !enabled);
+    dom.appendPanel.setAttribute("aria-hidden", String(!enabled));
+    dom.clipPicker.querySelectorAll("input").forEach((input) => { input.disabled = !enabled; });
+    dom.appendPosition.querySelectorAll("button").forEach((button) => { button.disabled = !enabled; });
+    dom.betweenSlider.disabled = !enabled;
+    updateAppendHint();
+  }
+
+  function setAppendPosition(position) {
+    state.appendPosition = position;
+    dom.appendPosition.querySelectorAll("button").forEach((button) => {
+      button.classList.toggle("active", button.dataset.pos === position);
+    });
+    dom.betweenRow.classList.toggle("hidden", position !== "between");
+    updateAppendHint();
+  }
+
+  function updateBetweenUI() {
+    const value = parseFloat(dom.betweenSlider.value) || 0;
+    const max = parseFloat(dom.betweenSlider.max) || 0;
+    dom.betweenValue.textContent = formatTime(value);
+    dom.betweenMaxLabel.textContent = formatTime(max);
+    updateAppendHint();
+  }
+
+  function hideDownloadError() {
+    dom.downloadError.classList.add("hidden");
+    dom.downloadError.textContent = "";
+  }
+
+  function showDownloadError(message) {
+    dom.downloadError.textContent = message;
+    dom.downloadError.classList.remove("hidden");
+  }
+
+  function showDownloadProgress(label, pct) {
+    const value = clamp(Number(pct) || 0, 0, 100);
+    dom.downloadProgress.classList.remove("hidden");
+    dom.downloadProgressLabel.textContent = label;
+    dom.downloadProgressPct.textContent = `${Math.round(value)}%`;
+    dom.downloadProgressBar.style.width = `${value}%`;
+  }
+
+  function hideDownloadProgress() {
+    dom.downloadProgress.classList.add("hidden");
+    dom.downloadProgressBar.style.width = "0%";
+    dom.downloadProgressPct.textContent = "0%";
+  }
+
+  function setDownloadBusy(busy) {
+    dom.downloadModal.querySelector(".modal-card").classList.toggle("busy", busy);
+    dom.downloadConfirm.textContent = busy ? "Preparing…" : "Download";
+  }
+
+  function openDownloadModal(id) {
+    const result = getResult(id);
+    if (!result) return;
+    state.downloadTargetId = id;
+    dom.downloadSubtitle.textContent = `${result.name} · ${formatBytes(result.size)} · ${formatTime(result.duration)}`;
+    dom.downloadName.value = stripVideoExtension(result.name);
+    dom.downloadExt.textContent = `.${result.ext}`;
+    dom.downloadNameHint.textContent = "Choose a name, then pick where to save it.";
+    dom.appendToggle.checked = true;
+    setAppendEnabled(true);
+    setAppendPosition("end");
+    const max = Math.max(0.5, result.duration - 0.5);
+    dom.betweenSlider.min = "0.5";
+    dom.betweenSlider.max = max.toFixed(1);
+    dom.betweenSlider.value = Math.max(0.5, result.duration / 2).toFixed(1);
+    updateBetweenUI();
+    updateClipSelection();
+    hideDownloadError();
+    hideDownloadProgress();
+    setDownloadBusy(false);
+    dom.downloadModal.classList.remove("hidden");
+    document.body.classList.add("modal-open");
+    dom.clipPicker.querySelectorAll("video").forEach((video) => {
+      try { video.currentTime = 0; } catch (e) { /* ignore */ }
+      video.play().catch(() => {});
+    });
+    setTimeout(() => dom.downloadName.focus(), 40);
+  }
+
+  function closeDownloadModal(force) {
+    if (state.isComposing && !force) return;
+    dom.downloadModal.classList.add("hidden");
+    document.body.classList.remove("modal-open");
+    dom.clipPicker.querySelectorAll("video").forEach((video) => video.pause());
+    state.downloadTargetId = null;
+  }
+
+  function triggerDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.rel = "noopener";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  async function handleDownloadConfirm() {
+    if (state.isComposing) return;
+    const result = getResult(state.downloadTargetId);
+    if (!result) { closeDownloadModal(true); return; }
+
+    const append = dom.appendToggle.checked;
+    const clip = APPEND_CLIPS[selectedClipId()] || APPEND_CLIPS.follow;
+    const outputExt = append ? "mp4" : result.ext;
+    const filename = normalizeDownloadName(dom.downloadName.value, outputExt);
+    dom.downloadName.value = stripVideoExtension(filename);
+    dom.downloadExt.textContent = `.${outputExt}`;
+
+    hideDownloadError();
+
+    // Ask for the destination first, while the click still counts as a user gesture.
+    let saveHandle = null;
+    if (typeof window.showSaveFilePicker === "function") {
+      try {
+        saveHandle = await window.showSaveFilePicker({
+          suggestedName: filename,
+          types: [{
+            description: outputExt === "mp4" ? "MP4 video" : "WebM video",
+            accept: { [outputExt === "mp4" ? "video/mp4" : "video/webm"]: [`.${outputExt}`] }
+          }]
+        });
+      } catch (error) {
+        if (error && error.name === "AbortError") {
+          saveHandle = null;
+        } else {
+          console.warn("Save picker unavailable, falling back to a download link:", error);
+          saveHandle = null;
+        }
+      }
+    }
+
+    state.isComposing = true;
+    setDownloadBusy(true);
+    showDownloadProgress(append ? "Loading video engine…" : "Preparing download…", 2);
+
+    try {
+      let finalBlob = result.blob;
+      let finalExt = result.ext;
+      if (append) {
+        const between = clamp(
+          parseFloat(dom.betweenSlider.value) || 0,
+          0.25,
+          Math.max(0.25, result.duration - 0.25)
+        );
+        const composed = await composeWithClip(result, clip, state.appendPosition, between, showDownloadProgress);
+        finalBlob = composed.blob;
+        finalExt = composed.ext;
+      }
+      const filename = normalizeDownloadName(dom.downloadName.value, finalExt);
+      dom.downloadName.value = stripVideoExtension(filename);
+      dom.downloadExt.textContent = `.${finalExt}`;
+
+      showDownloadProgress("Saving…", 99);
+      if (saveHandle) {
+        const writable = await saveHandle.createWritable();
+        await writable.write(finalBlob);
+        await writable.close();
+        toast(`Saved ${filename}.`, "success");
+      } else {
+        triggerDownload(finalBlob, filename);
+        toast(`Downloading ${filename}.`, "success");
+      }
+      state.isComposing = false;
+      setDownloadBusy(false);
+      hideDownloadProgress();
+      closeDownloadModal(true);
+    } catch (error) {
+      console.error("Could not prepare the download:", error);
+      state.isComposing = false;
+      setDownloadBusy(false);
+      hideDownloadProgress();
+      showDownloadError(append
+        ? `Could not add the clip: ${error.message || error}. Switch off "Add a Drp clip" to download the exported version unchanged.`
+        : `Could not save the video: ${error.message || error}.`);
+    }
   }
 
   function cleanupExportAudio() {
@@ -1177,9 +1533,10 @@
 
     pausePlayback();
     seekTo(0);
-    clearResult();
     state.exportFinalized = false;
     state.discardExport = false;
+    state.exportDims = aspectSize(state.aspect);
+    state.exportDuration = state.duration;
 
     // Prepare overlay data for worker
     const overlayData = overlays ? overlays.overlays.map(ov => ({
@@ -1201,12 +1558,7 @@
       duration: ov.duration
     })) : [];
 
-    // Get canvas size
-    const aspectSize = (aspect) => {
-      if (aspect === "9:16") return { w: 720, h: 1280 };
-      if (aspect === "1:1") return { w: 1080, h: 1080 };
-      return { w: 1280, h: 720 };
-    };
+    // Get canvas size (using global aspectSize function)
     const size = aspectSize(state.aspect);
 
     // Create worker
@@ -1357,56 +1709,66 @@
 
   async function handleWorkerExportComplete(blob, ext) {
     state.isExporting = false;
-    state.isFinalizing = false;
     document.body.classList.remove("is-exporting");
     dom.recBadge.classList.add("hidden");
-    dom.exportOverlay.classList.add("hidden");
     dom.exportBtn.classList.remove("recording");
     updateExportSupportUI();
+    await handleExportBlob(blob, ext);
+  }
 
-    if (state.discardExport) return;
+  async function handleExportBlob(blob, ext) {
+    if (state.discardExport) {
+      state.discardExport = false;
+      state.isFinalizing = false;
+      dom.exportOverlay.classList.add("hidden");
+      return;
+    }
 
-    if (!blob || blob.size === 0) {
+    if (!blob || !blob.size) {
+      state.isFinalizing = false;
+      dom.exportOverlay.classList.add("hidden");
       toast("No video data was captured. Try again.", "error");
       return;
     }
 
+    state.isFinalizing = true;
+    dom.exportBtn.disabled = true;
     const name = `${sanitizeName(state.trackTitle)}-${state.style}-${state.aspect.replace(":", "x")}.${ext}`;
+    const shouldReencode = ext === "mp4" && !!(dom.hqToggle && dom.hqToggle.checked);
 
-    // Show post-processing UI
+    if (!shouldReencode) {
+      addResult(blob, name, ext);
+      dom.exportOverlay.classList.add("hidden");
+      state.isFinalizing = false;
+      dom.exportBtn.disabled = false;
+      updateExportSupportUI();
+      toast(`Video ready — ${ext.toUpperCase()} (${formatBytes(blob.size)}). Export another version or download this one.`, "success");
+      return;
+    }
+
     dom.exportOverlay.classList.remove("hidden");
-    dom.exportProgressLabel.textContent = "Post-processing (high quality)...";
+    dom.exportProgressLabel.textContent = "Post-processing (high quality)…";
     dom.exportBar.style.width = "0%";
     dom.exportProgressText.textContent = "0%";
-    dom.exportHint.textContent = "Re-encoding with high-quality settings (CRF 18)...";
+    dom.exportHint.textContent = "Re-encoding with high-quality settings (this can take a moment)…";
 
     try {
-      toast("Post-processing video with high-quality encoding...", "info");
-      const hqBlob = await postProcessWithFFmpeg(blob, ext, name);
-
-      if (state.resultUrl) URL.revokeObjectURL(state.resultUrl);
-      state.resultUrl = URL.createObjectURL(hqBlob);
-      dom.downloadLink.href = state.resultUrl;
-      dom.downloadLink.download = name;
-      dom.resultName.textContent = name;
-      dom.resultSize.textContent = formatBytes(hqBlob.size);
-      dom.resultCard.classList.remove("hidden");
-      dom.resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      const hqBlob = await postProcessWithFFmpeg(blob, ext, name, (pct) => {
+        dom.exportBar.style.width = `${Math.round(pct * 100)}%`;
+        dom.exportProgressText.textContent = `${Math.round(pct * 100)}%`;
+      });
+      addResult(hqBlob, name, ext);
       dom.exportOverlay.classList.add("hidden");
-      toast(`High-quality video ready — ${ext.toUpperCase()} (${formatBytes(hqBlob.size)}).`, "success");
+      toast(`High-quality video ready — ${ext.toUpperCase()} (${formatBytes(hqBlob.size)}). Export another version or download this one.`, "success");
     } catch (e) {
       console.error("FFmpeg post-processing failed:", e);
-      toast("High-quality encoding failed, using original recording", "warning");
-
-      if (state.resultUrl) URL.revokeObjectURL(state.resultUrl);
-      state.resultUrl = URL.createObjectURL(blob);
-      dom.downloadLink.href = state.resultUrl;
-      dom.downloadLink.download = name;
-      dom.resultName.textContent = name;
-      dom.resultSize.textContent = formatBytes(blob.size);
-      dom.resultCard.classList.remove("hidden");
-      dom.resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      toast("High-quality encoding unavailable, keeping the original recording.", "warning");
+      addResult(blob, name, ext);
       dom.exportOverlay.classList.add("hidden");
+    } finally {
+      state.isFinalizing = false;
+      dom.exportBtn.disabled = false;
+      updateExportSupportUI();
     }
   }
 
@@ -1419,9 +1781,10 @@
 
     pausePlayback();
     seekTo(0);
-    clearResult();
     state.exportFinalized = false;
     state.discardExport = false;
+    state.exportDims = aspectSize(state.aspect);
+    state.exportDuration = state.duration;
 
     try {
       // Higher bitrate for better quality: 20 Mbps for 1080p equivalent at 30fps
@@ -1552,64 +1915,342 @@
   }
 
   let ffmpegInstance = null;
+  let ffmpegLoadPromise = null;
+  let ffmpegProgressCallback = null;
 
   async function getFFmpeg() {
     if (ffmpegInstance) return ffmpegInstance;
-    if (!window.FFmpeg || !window.FFmpegUtil) {
-      throw new Error("ffmpeg.wasm not loaded");
+    if (!ffmpegLoadPromise) {
+      ffmpegLoadPromise = (async () => {
+        const FFmpegClass = window.FFmpegWASM && window.FFmpegWASM.FFmpeg;
+        const util = window.FFmpegUtil;
+        if (!FFmpegClass || !util || typeof util.toBlobURL !== "function") {
+          throw new Error("The video engine could not load. Check your connection and reload the page.");
+        }
+        const ffmpeg = new FFmpegClass();
+        ffmpeg.on("progress", ({ progress }) => {
+          if (ffmpegProgressCallback) ffmpegProgressCallback(clamp(progress, 0, 1));
+        });
+        const baseURL = "https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/";
+        await ffmpeg.load({
+          coreURL: await util.toBlobURL(`${baseURL}ffmpeg-core.js`, "text/javascript"),
+          wasmURL: await util.toBlobURL(`${baseURL}ffmpeg-core.wasm`, "application/wasm")
+        });
+        ffmpegInstance = ffmpeg;
+        return ffmpeg;
+      })().catch((error) => {
+        ffmpegLoadPromise = null;
+        throw error;
+      });
     }
-    const { createFFmpeg, fetchFile } = window.FFmpeg;
-    const { toBlobURL } = window.FFmpegUtil;
-    ffmpegInstance = createFFmpeg({ log: true });
-    const baseURL = "https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/";
-    await ffmpegInstance.load({
-      coreURL: await toBlobURL(`${baseURL}ffmpeg-core.js`, "text/javascript"),
-      wasmURL: await toBlobURL(`${baseURL}ffmpeg-core.wasm`, "application/wasm"),
-    });
-    return ffmpegInstance;
+    return ffmpegLoadPromise;
   }
 
-  async function postProcessWithFFmpeg(blob, ext, originalName) {
+  async function toFFmpegData(blob) {
+    const util = window.FFmpegUtil;
+    if (util && typeof util.fetchFile === "function") return util.fetchFile(blob);
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+
+  async function getClipBlob(clip) {
+    if (clip.blob) return clip.blob;
+    const response = await fetch(clip.src);
+    if (!response.ok) {
+      throw new Error(`Could not load ${clip.label} (${response.status}). Serve the app over a local web server.`);
+    }
+    const blob = await response.blob();
+    if (!blob.size) throw new Error(`The ${clip.label} clip is empty.`);
+    clip.blob = blob;
+    return blob;
+  }
+
+  function evenSize(value) {
+    return Math.max(2, Math.round((Number(value) || 2) / 2) * 2);
+  }
+
+  async function postProcessWithFFmpeg(blob, ext, originalName, onProgress) {
+    // WebM is already usable as-is; re-encoding VP9 in wasm is very slow.
+    if (ext !== "mp4") {
+      if (onProgress) onProgress(1);
+      return blob;
+    }
+
     const ffmpeg = await getFFmpeg();
-    const inputName = `input.${ext}`;
-    const outputName = `output_${ext === "mp4" ? "hq" : "hq"}.${ext === "mp4" ? "mp4" : "webm"}`;
+    const stamp = Date.now();
+    const inputName = `input-${stamp}.mp4`;
+    const outputName = `hq-${stamp}.mp4`;
 
-    ffmpeg.FS("writeFile", inputName, await fetchFile(blob));
+    try {
+      await ffmpeg.writeFile(inputName, await toFFmpegData(blob));
+      ffmpegProgressCallback = (progress) => {
+        if (onProgress) onProgress(progress);
+      };
+      const code = await ffmpeg.exec([
+        "-i", inputName,
+        "-c:v", "libx264",
+        "-preset", "veryfast",
+        "-crf", "20",
+        "-profile:v", "high",
+        "-level", "4.2",
+        "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        outputName
+      ]);
+      if (code !== 0) throw new Error(`ffmpeg exited with code ${code}`);
+      const data = await ffmpeg.readFile(outputName);
+      return new Blob([data], { type: "video/mp4" });
+    } finally {
+      ffmpegProgressCallback = null;
+      try { await ffmpeg.deleteFile(inputName); } catch (e) { /* ignore */ }
+      try { await ffmpeg.deleteFile(outputName); } catch (e) { /* ignore */ }
+    }
+  }
 
-    // High-quality encoding settings
-    const args = ext === "mp4"
-      ? [
-          "-i", inputName,
-          "-c:v", "libx264",
-          "-preset", "slow",
-          "-crf", "18",
-          "-profile:v", "high",
-          "-level", "4.2",
-          "-pix_fmt", "yuv420p",
-          "-movflags", "+faststart",
-          "-c:a", "libopus",
-          "-b:a", "256k",
-          outputName
-        ]
-      : [
-          "-i", inputName,
-          "-c:v", "libvpx-vp9",
-          "-b:v", "0",
-          "-crf", "18",
-          "-deadline", "good",
-          "-cpu-used", "2",
-          "-c:a", "libopus",
-          "-b:a", "256k",
-          outputName
-        ];
+  function waitForVideoReady(video, src) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        video.removeEventListener("loadedmetadata", onReady);
+        video.removeEventListener("canplay", onReady);
+        video.removeEventListener("error", onError);
+      };
+      const done = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        fn(value);
+      };
+      const onReady = () => {
+        if (video.readyState >= 1) done(resolve);
+      };
+      const onError = () => done(reject, new Error("Could not load a video for the final file."));
+      video.addEventListener("loadedmetadata", onReady);
+      video.addEventListener("canplay", onReady);
+      video.addEventListener("error", onError);
+      video.src = src;
+      video.load();
+    });
+  }
 
-    await ffmpeg.run(...args);
-    const data = ffmpeg.FS("readFile", outputName);
-    ffmpeg.FS("unlink", inputName);
-    ffmpeg.FS("unlink", outputName);
+  function playVideoRange(video, start, end) {
+    return new Promise((resolve, reject) => {
+      const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : end;
+      const from = clamp(start, 0, Math.max(0, duration - 0.01));
+      const to = clamp(end, from + 0.01, duration);
+      let raf = 0;
+      let settled = false;
 
-    const mime = ext === "mp4" ? "video/mp4" : "video/webm";
-    return new Blob([data], { type: mime });
+      const cleanup = () => {
+        video.removeEventListener("error", onError);
+        if (raf) cancelAnimationFrame(raf);
+      };
+      const finish = (error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (error) reject(error);
+        else resolve();
+      };
+      const onError = () => finish(new Error("Video playback failed while adding the clip."));
+      const startPlayback = () => {
+        video.play().then(() => {
+          const tick = () => {
+            if (settled) return;
+            if (video.ended || video.currentTime >= to - 0.02) {
+              video.pause();
+              finish();
+              return;
+            }
+            raf = requestAnimationFrame(tick);
+          };
+          raf = requestAnimationFrame(tick);
+        }).catch((error) => finish(error));
+      };
+
+      video.addEventListener("error", onError);
+      if (Math.abs(video.currentTime - from) < 0.03) {
+        startPlayback();
+      } else {
+        video.addEventListener("seeked", startPlayback, { once: true });
+        try { video.currentTime = from; } catch (error) { finish(error); }
+      }
+    });
+  }
+
+  async function composeWithClipRealtime(result, clip, position, between, format, onProgress) {
+    ensureAudio();
+    if (!audio.ctx) throw new Error("Audio is not ready for the final recording.");
+
+    const width = evenSize(result.width || 1280);
+    const height = evenSize(result.height || 720);
+
+    const host = document.createElement("div");
+    host.className = "composition-host";
+    host.setAttribute("aria-hidden", "true");
+
+    const mainVideo = document.createElement("video");
+    mainVideo.playsInline = true;
+    mainVideo.preload = "auto";
+    const clipVideo = document.createElement("video");
+    clipVideo.playsInline = true;
+    clipVideo.preload = "auto";
+    host.append(mainVideo, clipVideo);
+    document.body.appendChild(host);
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    canvas.className = "download-preview-canvas";
+    const context2d = canvas.getContext("2d");
+    dom.downloadPreviewWrap.textContent = "";
+    dom.downloadPreviewWrap.appendChild(canvas);
+    dom.downloadPreviewWrap.classList.remove("hidden");
+
+    let mainSource = null;
+    let clipSource = null;
+    let destination = null;
+    let stream = null;
+    let recorder = null;
+    let drawRaf = 0;
+    let progressTimer = 0;
+    let drawActive = true;
+    let activeVideo = mainVideo;
+
+    const drawFrame = () => {
+      if (!drawActive) return;
+      context2d.fillStyle = "#000";
+      context2d.fillRect(0, 0, width, height);
+      if (activeVideo.readyState >= 2) {
+        const videoWidth = activeVideo.videoWidth || width;
+        const videoHeight = activeVideo.videoHeight || height;
+        const scale = Math.min(width / videoWidth, height / videoHeight);
+        const drawWidth = videoWidth * scale;
+        const drawHeight = videoHeight * scale;
+        context2d.drawImage(
+          activeVideo,
+          (width - drawWidth) / 2,
+          (height - drawHeight) / 2,
+          drawWidth,
+          drawHeight
+        );
+      }
+      drawRaf = requestAnimationFrame(drawFrame);
+    };
+
+    try {
+      onProgress("Preparing the clip…", 4);
+      await Promise.all([
+        waitForVideoReady(mainVideo, result.url),
+        waitForVideoReady(clipVideo, clip.src)
+      ]);
+
+      const mainDuration = Number.isFinite(mainVideo.duration) && mainVideo.duration > 0
+        ? mainVideo.duration
+        : (result.duration || 1);
+      const clipDuration = Number.isFinite(clipVideo.duration) && clipVideo.duration > 0
+        ? clipVideo.duration
+        : clip.duration;
+      const cut = clamp(Number(between) || 0, 0.25, Math.max(0.25, mainDuration - 0.25));
+      const totalDuration = Math.max(1, mainDuration + clipDuration);
+
+      mainSource = audio.ctx.createMediaElementSource(mainVideo);
+      clipSource = audio.ctx.createMediaElementSource(clipVideo);
+      destination = audio.ctx.createMediaStreamDestination();
+      mainSource.connect(destination);
+      clipSource.connect(destination);
+
+      stream = canvas.captureStream(30);
+      destination.stream.getAudioTracks().forEach((track) => stream.addTrack(track));
+
+      const mime = format && format.mime ? format.mime : "";
+      try {
+        recorder = new MediaRecorder(stream, {
+          mimeType: mime || undefined,
+          videoBitsPerSecond: 15000000,
+          audioBitsPerSecond: 192000
+        });
+      } catch (e) {
+        recorder = new MediaRecorder(stream);
+      }
+
+      const chunks = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size) chunks.push(event.data);
+      };
+      const stopped = new Promise((resolve, reject) => {
+        recorder.onstop = resolve;
+        recorder.onerror = () => reject(new Error("The browser recorder failed while adding the clip."));
+      });
+
+      drawFrame();
+      recorder.start(1000);
+      await new Promise((resolve) => setTimeout(resolve, 120));
+
+      const startedAt = performance.now();
+      progressTimer = setInterval(() => {
+        const elapsed = (performance.now() - startedAt) / 1000;
+        onProgress("Recording the final video…", 5 + Math.min(1, elapsed / totalDuration) * 90);
+      }, 250);
+
+      if (position === "start") {
+        activeVideo = clipVideo;
+        await playVideoRange(clipVideo, 0, clipDuration);
+        activeVideo = mainVideo;
+        await playVideoRange(mainVideo, 0, mainDuration);
+      } else if (position === "between") {
+        activeVideo = mainVideo;
+        await playVideoRange(mainVideo, 0, cut);
+        activeVideo = clipVideo;
+        await playVideoRange(clipVideo, 0, clipDuration);
+        activeVideo = mainVideo;
+        await playVideoRange(mainVideo, cut, mainDuration);
+      } else {
+        activeVideo = mainVideo;
+        await playVideoRange(mainVideo, 0, mainDuration);
+        activeVideo = clipVideo;
+        await playVideoRange(clipVideo, 0, clipDuration);
+      }
+
+      clearInterval(progressTimer);
+      progressTimer = 0;
+      onProgress("Finishing the file…", 98);
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      recorder.stop();
+      await stopped;
+      drawActive = false;
+      cancelAnimationFrame(drawRaf);
+
+      const finalMime = recorder.mimeType || mime || "video/webm";
+      const ext = finalMime.indexOf("mp4") !== -1 ? "mp4" : "webm";
+      return { blob: new Blob(chunks, { type: finalMime }), ext };
+    } finally {
+      drawActive = false;
+      if (drawRaf) cancelAnimationFrame(drawRaf);
+      if (progressTimer) clearInterval(progressTimer);
+      if (recorder && recorder.state !== "inactive") {
+        try { recorder.stop(); } catch (e) { /* ignore */ }
+      }
+      if (mainSource) { try { mainSource.disconnect(); } catch (e) { /* ignore */ } }
+      if (clipSource) { try { clipSource.disconnect(); } catch (e) { /* ignore */ } }
+      if (destination) destination.stream.getTracks().forEach((track) => track.stop());
+      if (stream) stream.getTracks().forEach((track) => track.stop());
+      mainVideo.pause();
+      clipVideo.pause();
+      mainVideo.removeAttribute("src");
+      clipVideo.removeAttribute("src");
+      mainVideo.load();
+      clipVideo.load();
+      host.remove();
+      canvas.remove();
+      dom.downloadPreviewWrap.classList.add("hidden");
+    }
+  }
+
+  async function composeWithClip(result, clip, position, between, onProgress) {
+    const format = recordingFormat();
+    return composeWithClipRealtime(result, clip, position, between, format, onProgress);
   }
 
   async function finalizeExport() {
@@ -1624,57 +2265,25 @@
     state.mediaRecorder = null;
     state.recordedChunks = [];
     cleanupExportAudio();
-    dom.exportOverlay.classList.add("hidden");
     dom.recBadge.classList.add("hidden");
     dom.exportBtn.classList.remove("recording");
-    state.isFinalizing = false;
     updateExportSupportUI();
 
-    if (discard) return;
+    if (discard) {
+      state.isFinalizing = false;
+      dom.exportOverlay.classList.add("hidden");
+      return;
+    }
 
     if (!chunks || !chunks.length) {
+      state.isFinalizing = false;
+      dom.exportOverlay.classList.add("hidden");
       toast("No video data was captured. Try again with the tab visible.", "error");
       return;
     }
 
     const blob = new Blob(chunks, { type: mime });
-    const name = `${sanitizeName(state.trackTitle)}-${state.style}-${state.aspect.replace(":", "x")}.${ext}`;
-
-    // Show post-processing UI
-    dom.exportOverlay.classList.remove("hidden");
-    dom.exportProgressLabel.textContent = "Post-processing (high quality)...";
-    dom.exportBar.style.width = "0%";
-    dom.exportProgressText.textContent = "0%";
-    dom.exportHint.textContent = "Re-encoding with high-quality settings (CRF 18)...";
-
-    try {
-      toast("Post-processing video with high-quality encoding...", "info");
-      const hqBlob = await postProcessWithFFmpeg(blob, ext, name);
-
-      if (state.resultUrl) URL.revokeObjectURL(state.resultUrl);
-      state.resultUrl = URL.createObjectURL(hqBlob);
-      dom.downloadLink.href = state.resultUrl;
-      dom.downloadLink.download = name;
-      dom.resultName.textContent = name;
-      dom.resultSize.textContent = formatBytes(hqBlob.size);
-      dom.resultCard.classList.remove("hidden");
-      dom.resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      dom.exportOverlay.classList.add("hidden");
-      toast(`High-quality video ready — ${ext.toUpperCase()} (${formatBytes(hqBlob.size)}).`, "success");
-    } catch (e) {
-      console.error("FFmpeg post-processing failed:", e);
-      toast("High-quality encoding failed, using original recording", "warning");
-
-      if (state.resultUrl) URL.revokeObjectURL(state.resultUrl);
-      state.resultUrl = URL.createObjectURL(blob);
-      dom.downloadLink.href = state.resultUrl;
-      dom.downloadLink.download = name;
-      dom.resultName.textContent = name;
-      dom.resultSize.textContent = formatBytes(blob.size);
-      dom.resultCard.classList.remove("hidden");
-      dom.resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      dom.exportOverlay.classList.add("hidden");
-    }
+    await handleExportBlob(blob, ext);
   }
 
   /* ---------- UI events ---------- */
@@ -1967,7 +2576,41 @@
     if (state.isExporting) stopExport(false);
     else startExport();
   });
-  dom.discardBtn.addEventListener("click", clearResult);
+  dom.resultList.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-action]");
+    const item = event.target.closest("[data-result-id]");
+    if (!button || !item) return;
+    if (button.dataset.action === "download") openDownloadModal(item.dataset.resultId);
+    else if (button.dataset.action === "remove") removeResult(item.dataset.resultId);
+  });
+  dom.clearResultsBtn.addEventListener("click", clearResults);
+
+  dom.downloadClose.addEventListener("click", () => closeDownloadModal(false));
+  dom.downloadCancel.addEventListener("click", () => closeDownloadModal(false));
+  dom.downloadModal.querySelector('[data-close="download"]').addEventListener("click", () => closeDownloadModal(false));
+  dom.downloadConfirm.addEventListener("click", handleDownloadConfirm);
+  dom.downloadName.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    handleDownloadConfirm();
+  });
+  dom.appendToggle.addEventListener("change", () => setAppendEnabled(dom.appendToggle.checked));
+  dom.clipPicker.addEventListener("change", () => {
+    updateClipSelection();
+    updateAppendHint();
+  });
+  dom.appendPosition.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-pos]");
+    if (!button) return;
+    setAppendPosition(button.dataset.pos);
+  });
+  dom.betweenSlider.addEventListener("input", updateBetweenUI);
+  window.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (dom.downloadModal.classList.contains("hidden")) return;
+    event.preventDefault();
+    closeDownloadModal(false);
+  });
 
   window.addEventListener("keydown", (event) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;

@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="src/ui/styles.css" />
-  <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/ffmpeg.min.js"></script>
-  <script src="https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/ffmpeg-util.js"></script>
+  <script src="src/vendor/ffmpeg/ffmpeg.js"></script>
+  <script src="src/vendor/ffmpeg/util.js"></script>
 </head>
 <body data-theme="sunset">
   <div class="ambient" aria-hidden="true">
@@ -492,12 +492,18 @@
             <span id="exportBtnLabel">Export MP4</span>
           </button>
           <p id="exportHint" class="hint">Records the full track with audio in real time.</p>
+          <label class="check-row" for="hqToggle">
+            <input id="hqToggle" type="checkbox" />
+            <span class="check-text"><strong>High-quality re-encode</strong><small>Slower · best compatibility</small></span>
+          </label>
           <div id="resultCard" class="result-card hidden">
-            <div class="result-info"><strong id="resultName">drp-video.mp4</strong><span id="resultSize" class="muted">0 MB</span></div>
-            <a id="downloadLink" class="download-btn" download>Download</a>
-            <button id="discardBtn" class="ghost-btn" type="button">Discard</button>
+            <div class="result-head">
+              <strong>Exported versions</strong>
+              <button id="clearResultsBtn" class="link-btn" type="button">Clear all</button>
+            </div>
+            <ul id="resultList" class="result-list" aria-live="polite"></ul>
           </div>
-          <p class="hint">MP4 with H.264 video where supported. Older browsers fall back to WebM.</p>
+          <p class="hint">Export as many versions as you like — earlier versions stay here until you remove them. MP4 with H.264 video where supported. Older browsers fall back to WebM.</p>
         </section>
       </aside>
     </div>
@@ -507,6 +513,85 @@
     <span>© <span id="copyrightYear">2026</span> Drp · <a href="https://darpanadhikari.com.np" target="_blank" rel="noopener">darpanadhikari.com.np</a></span>
     <span class="footer-note">Music video studio · everything runs locally</span>
   </footer>
+
+  <div id="downloadModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="downloadTitle">
+    <div class="modal-backdrop" data-close="download"></div>
+    <div class="modal-card" role="document">
+      <div class="modal-head">
+        <div class="modal-heading">
+          <h3 id="downloadTitle">Download video</h3>
+          <p id="downloadSubtitle" class="modal-subtitle">Preparing your video…</p>
+        </div>
+        <button id="downloadClose" class="modal-close" type="button" aria-label="Close download dialog">×</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label" for="downloadName">File name</label>
+        <div class="name-row">
+          <input id="downloadName" class="text-input" type="text" spellcheck="false" autocomplete="off" placeholder="drp-video" />
+          <span id="downloadExt" class="ext-badge">.mp4</span>
+        </div>
+        <p id="downloadNameHint" class="hint">You can choose the save location after you confirm.</p>
+
+        <section class="append-block" aria-labelledby="appendHeading">
+          <label class="append-toggle" for="appendToggle">
+            <span class="switch">
+              <input id="appendToggle" type="checkbox" checked />
+              <span class="switch-track" aria-hidden="true"></span>
+            </span>
+            <span class="append-toggle-text">
+              <strong id="appendHeading">Add a Drp clip</strong>
+              <small>Optional · adds about 8 seconds</small>
+            </span>
+          </label>
+          <div id="appendPanel" class="append-panel">
+            <div id="clipPicker" class="clip-picker">
+              <label class="clip-option">
+                <input type="radio" name="appendClip" value="follow" checked />
+                <span class="clip-thumb">
+                  <video src="src/appent-videos/follow.mp4" muted loop playsinline preload="metadata" aria-hidden="true"></video>
+                  <span class="clip-duration">7.9s</span>
+                </span>
+                <span class="clip-meta"><strong>Follow</strong><small>1280 × 720</small></span>
+              </label>
+              <label class="clip-option">
+                <input type="radio" name="appendClip" value="subscribe" />
+                <span class="clip-thumb">
+                  <video src="src/appent-videos/subscribe.mp4" muted loop playsinline preload="metadata" aria-hidden="true"></video>
+                  <span class="clip-duration">8.0s</span>
+                </span>
+                <span class="clip-meta"><strong>Subscribe</strong><small>640 × 360</small></span>
+              </label>
+            </div>
+
+            <div id="appendPosition" class="segmented position-group" role="group" aria-label="Clip position">
+              <button type="button" data-pos="start">Beginning</button>
+              <button type="button" data-pos="end" class="active">End</button>
+              <button type="button" data-pos="between">Between</button>
+            </div>
+
+            <div id="betweenRow" class="between-row hidden">
+              <div class="between-label"><span>Insert at</span><b id="betweenValue">0:00</b></div>
+              <input id="betweenSlider" class="range" type="range" min="0" max="10" step="0.1" value="0" />
+              <div class="between-scale"><span>Start</span><span id="betweenMaxLabel">0:00</span></div>
+            </div>
+
+            <p id="appendHint" class="hint">The clip will play after your video. Choose “not to add” by switching the clip off.</p>
+          </div>
+        </section>
+
+        <p id="downloadError" class="download-error hidden" role="alert"></p>
+        <div id="downloadProgress" class="download-progress hidden" aria-live="polite">
+          <div class="download-progress-row"><span id="downloadProgressLabel">Preparing…</span><b id="downloadProgressPct">0%</b></div>
+          <div class="export-bar"><span id="downloadProgressBar"></span></div>
+          <div id="downloadPreviewWrap" class="download-preview hidden"></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="downloadCancel" class="ghost-btn" type="button">Cancel</button>
+        <button id="downloadConfirm" class="primary-btn" type="button">Download</button>
+      </div>
+    </div>
+  </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite">
     <span id="toastMsg"></span>
