@@ -9,7 +9,7 @@
   const $ = (id) => document.getElementById(id);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const MIN_CLIP = 0.2;
-  const MAX_OVERLAYS = 12;
+  const MAX_OVERLAYS = 80;
 
   const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i;
   const VIDEO_RE = /\.(mp4|m4v|mov|webm|mkv|ogv)$/i;
@@ -328,11 +328,13 @@
         return;
       }
       if (this.overlays.length >= MAX_OVERLAYS) {
-        this.toast(`You can add up to ${MAX_OVERLAYS} overlays.`, "info");
+        this.toast(`You can add up to ${MAX_OVERLAYS} clips.`, "info");
         return;
       }
 
       const ov = makeTextOverlay(`ov-${++this.seq}`, this.getDuration());
+      ov.trackId = ov.id;
+      ov.trackName = ov.name;
       this.overlays.unshift(ov);
       this.selectedId = ov.id;
       this.renderList();
@@ -355,6 +357,14 @@
         const first = String(ov.text || "").replace(/\r/g, "").split("\n")
           .map((row) => row.trim()).find(Boolean);
         ov.name = first ? first.slice(0, 40) : "Text";
+      }
+
+      const trackId = ov.trackId || ov.id;
+      const hasBase = this.overlays.some((entry) => entry.id === trackId);
+      if (!hasBase || ov.id === trackId) {
+        this.overlays.forEach((entry) => {
+          if ((entry.trackId || entry.id) === trackId) entry.trackName = ov.name;
+        });
       }
       this.buildTimeline();
     }
@@ -892,7 +902,7 @@
 
       for (const file of files) {
         if (this.overlays.length >= MAX_OVERLAYS) {
-          this.toast(`You can add up to ${MAX_OVERLAYS} overlays.`, "info");
+          this.toast(`You can add up to ${MAX_OVERLAYS} clips.`, "info");
           break;
         }
         const isImage = (file.type && file.type.startsWith("image/")) || IMAGE_RE.test(file.name);
@@ -912,9 +922,13 @@
     }
 
     addFile(file, type) {
+      const id = `ov-${++this.seq}`;
+      const name = (file.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim() || "Overlay").slice(0, 64);
       const ov = {
-        id: `ov-${++this.seq}`,
-        name: (file.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim() || "Overlay").slice(0, 64),
+        id,
+        name,
+        trackId: id,
+        trackName: name,
         type,
         url: URL.createObjectURL(file),
         el: null,
@@ -1012,6 +1026,8 @@
           ? ov.lines.map((line) => ({ ...line }))
           : ov[key];
       });
+      if (!snapshot.trackId) snapshot.trackId = ov.id || snapshot.id;
+      if (!snapshot.trackName) snapshot.trackName = ov.name || "Overlay";
       return snapshot;
     }
 
@@ -1061,7 +1077,7 @@
     pasteSnapshot(snapshot, anchorEnd, action = "Pasted") {
       if (!snapshot) return null;
       if (this.overlays.length >= MAX_OVERLAYS) {
-        this.toast(`You can add up to ${MAX_OVERLAYS} overlays.`, "info");
+        this.toast(`You can add up to ${MAX_OVERLAYS} clips.`, "info");
         return null;
       }
 
@@ -1090,6 +1106,9 @@
       copy.id = `ov-${++this.seq}`;
       const baseName = String(copy.name || "Overlay").replace(/ copy(?:\s+\d+)?$/i, "").trim() || "Overlay";
       copy.name = `${baseName.slice(0, 57)} copy`;
+      copy.trackId = snapshot.trackId || copy.id;
+      const existingTrack = this.overlays.find((entry) => (entry.trackId || entry.id) === copy.trackId);
+      copy.trackName = (existingTrack && existingTrack.trackName) || snapshot.trackName || baseName;
       copy.start = start;
       copy.end = end;
       copy.full = full;
@@ -1233,7 +1252,12 @@
       }
 
       const n = this.overlays.length;
-      this.dom.overlayCount.textContent = `${n} layer${n === 1 ? "" : "s"}`;
+      const groups = this.trackGroups();
+      this.dom.overlayCount.textContent = !n
+        ? "0 layers"
+        : groups.length === n
+          ? `${n} layer${n === 1 ? "" : "s"}`
+          : `${groups.length} track${groups.length === 1 ? "" : "s"} · ${n} clips`;
     }
 
     selectOverlay(id) {
@@ -1393,27 +1417,64 @@
 
     /* ---------- timeline ---------- */
 
+    trackGroups() {
+      const groups = [];
+      const byTrack = new Map();
+
+      this.overlays.forEach((ov) => {
+        const trackId = ov.trackId || ov.id;
+        let group = byTrack.get(trackId);
+        if (!group) {
+          group = { id: trackId, type: ov.type, items: [] };
+          byTrack.set(trackId, group);
+          groups.push(group);
+        }
+        group.items.push(ov);
+      });
+
+      groups.forEach((group) => {
+        const base = group.items.find((ov) => ov.id === group.id) || group.items[0];
+        group.name = base.trackName || base.name;
+        group.type = base.type;
+      });
+
+      return groups;
+    }
+
     buildTimeline() {
       const tracks = this.dom.overlayTracks;
       tracks.innerHTML = "";
 
-      this.overlays.forEach((ov) => {
+      this.trackGroups().forEach((group) => {
+        const base = group.items.find((ov) => ov.id === group.id) || group.items[0];
         const row = document.createElement("div");
         row.className = "tl-row";
-        row.dataset.id = ov.id;
+        row.dataset.id = base.id;
+        row.dataset.trackId = group.id;
         row.innerHTML = `
-          <span class="tl-label" title="${escapeHtml(ov.name)}">
-            <span class="tl-type-dot ${ov.type}"></span>
-            <span class="tl-label-text">${escapeHtml(ov.name)}</span>
+          <span class="tl-label" title="${escapeHtml(group.name)}">
+            <span class="tl-type-dot ${group.type}"></span>
+            <span class="tl-label-text">${escapeHtml(group.name)}</span>
+            ${group.items.length > 1 ? `<span class="tl-track-count">${group.items.length}</span>` : ""}
           </span>
-          <div class="tl-lane">
-            <div class="tl-clip ${ov.type}" data-id="${ov.id}">
+          <div class="tl-lane"></div>
+        `;
+
+        const lane = row.querySelector(".tl-lane");
+        group.items
+          .slice()
+          .sort((a, b) => a.start - b.start)
+          .forEach((ov) => {
+            const clip = document.createElement("div");
+            clip.className = `tl-clip ${ov.type}`;
+            clip.dataset.id = ov.id;
+            clip.innerHTML = `
               <span class="tl-clip-name">${escapeHtml(ov.name)}</span>
               <span class="tl-handle tl-handle-left" data-edge="start"></span>
               <span class="tl-handle tl-handle-right" data-edge="end"></span>
-            </div>
-          </div>
-        `;
+            `;
+            lane.appendChild(clip);
+          });
         tracks.appendChild(row);
       });
 
@@ -1426,9 +1487,7 @@
       const duration = Math.max(0.001, this.getDuration());
 
       this.overlays.forEach((ov) => {
-        const row = this.dom.overlayTracks.querySelector(`.tl-row[data-id="${ov.id}"]`);
-        if (!row) return;
-        const clip = row.querySelector(".tl-clip");
+        const clip = this.dom.overlayTracks.querySelector(`.tl-clip[data-id="${ov.id}"]`);
         if (!clip) return;
 
         const start = clamp(ov.start, 0, duration);
@@ -1439,7 +1498,9 @@
         clip.classList.toggle("is-selected", ov.id === this.selectedId);
         clip.classList.toggle("is-hidden", !ov.visible);
         clip.classList.toggle("is-full", ov.full);
-        clip.title = ov.full ? "Full timeline" : `${formatTime(ov.start)} – ${formatTime(ov.end)}`;
+        clip.title = ov.full
+          ? `${ov.name} · Full timeline`
+          : `${ov.name} · ${formatTime(ov.start)} – ${formatTime(ov.end)}`;
       });
 
       this.updateEmptyState();
@@ -1447,8 +1508,16 @@
 
     updateEmptyState() {
       const count = this.overlays.length;
+      const groups = this.trackGroups();
       this.dom.tlEmpty.classList.toggle("hidden", count > 0);
-      this.dom.timelineStatus.textContent = count ? `${count} overlay${count === 1 ? "" : "s"}` : "No overlays";
+
+      if (!count) {
+        this.dom.timelineStatus.textContent = "No overlays";
+      } else if (groups.length === count) {
+        this.dom.timelineStatus.textContent = `${count} overlay${count === 1 ? "" : "s"}`;
+      } else {
+        this.dom.timelineStatus.textContent = `${groups.length} track${groups.length === 1 ? "" : "s"} · ${count} clips`;
+      }
     }
 
     updateRuler(force) {

@@ -14,7 +14,7 @@ Made by [darpanadhikari.com.np](https://darpanadhikari.com.np).
 - **Image and video overlays** — add logos, artwork, titles or footage on top of the visuals. Each overlay can cover the full timeline or a custom time range.
 - **Text and lyrics overlays** — add titles, artist names, credits or synced lyrics. Import `.lrc` or `.srt` files for automatic timing, then style with fonts, colors, outlines and six entrance/emphasis animations.
 - **Stage editing** — drag to move, drag a corner to resize, use the top handle to rotate, and fine-tune fit, opacity, scale and rotation from the panel.
-- **Layer management** — reorder overlays, toggle visibility, trim or move clips on the timeline, copy and duplicate clips, and remove what you do not need. Duplicated clips keep the original styling and duration but stay fully independent.
+- **Layer management** — reorder overlays, toggle visibility, trim or move clips on the timeline, copy and duplicate clips, and remove what you do not need. Copies sit on the original's timeline track, keep its styling and duration, and stay fully independent.
 - **Three export formats** — 16:9 (1280×720), 9:16 (720×1280) and 1:1 (1080×1080).
 - **MP4 export** — H.264 video with audio where the browser supports it, WebM fallback otherwise. Overlays are composited into the exported frames.
 - **High-quality post-processing** — when ffmpeg.wasm is available, exports are re-encoded at CRF 18 with the slow preset for a cleaner, higher-bitrate result.
@@ -73,14 +73,15 @@ The demo track starts rendering as soon as the page loads. Press play, pick a st
 
 ### Copying and duplicating clips
 
-- Select an overlay and press **Ctrl/⌘+C**, then **Ctrl/⌘+V** to paste an independent copy immediately after the original clip. Pressing paste again continues the chain after the last paste.
+- Select an overlay and press **Ctrl/⌘+C**, then **Ctrl/⌘+V** to paste an independent copy immediately after the original clip. The copy stays on the same timeline track, right next to the source, so repeated pastes build a continuous sequence across the full song.
 - **Duplicate** in the overlay panel (or **Ctrl/⌘+D**) does the same in one click.
-- The copy keeps the source clip's length, position, styling, animation, text and media, but it is a separate layer: moving it, trimming it, retyping its text or deleting it never changes the original. Lyrics copies shift their line timing with the new clip start.
+- The copy keeps the source clip's length, styling, animation, text and media, but it is a separate clip: moving it, trimming it, retyping its text or deleting it never changes the original. Lyrics copies shift their line timing with the new clip start.
+- When a pasted clip would run past the end of the track it wraps back to the start, so keep an eye on placement if you chain many copies.
 
 Notes:
 
 - Overlay videos are muted and loop within their clip; only the main track's audio is exported.
-- Up to 12 overlays can be added at once.
+- Up to 80 clips can be added at once. Copies of the same overlay share one timeline track, and the track label shows how many clips it contains.
 - Wait for an overlay to finish loading before exporting; the export button will remind you if one is still decoding.
 
 ## Exporting

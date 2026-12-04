@@ -1257,6 +1257,19 @@ body.ov-dragging { user-select: none; -webkit-user-select: none; }
 .tl-label { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 9.5px; color: var(--text-dim); }
 .tl-label svg { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .tl-label-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-track-count {
+  flex: none;
+  min-width: 14px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-soft);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .tl-label-head { font-size: 8px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
 
 .tl-ruler-row { min-height: 21px; }
