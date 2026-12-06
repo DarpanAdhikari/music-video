@@ -116,6 +116,7 @@
       this.dom = {
         addOverlayBtn: $("addOverlayBtn"),
         addTextBtn: $("addTextBtn"),
+        addSpeakerBtn: $("addSpeakerBtn"),
         overlayInput: $("overlayInput"),
         overlayList: $("overlayList"),
         overlayCount: $("overlayCount"),
@@ -152,6 +153,12 @@
         ovScaleValue: $("ovScaleValue"),
         ovRotation: $("ovRotation"),
         ovRotationValue: $("ovRotationValue"),
+        ovMotionRow: $("ovMotionRow"),
+        ovMotion: $("ovMotion"),
+        ovMotionAmount: $("ovMotionAmount"),
+        ovMotionAmountValue: $("ovMotionAmountValue"),
+        ovAddEffect: $("ovAddEffect"),
+        ovEffectsList: $("ovEffectsList"),
         ovDuplicate: $("ovDuplicate"),
         ovForward: $("ovForward"),
         ovBackward: $("ovBackward"),
@@ -282,7 +289,7 @@
       this.syncVideos(false);
     }
 
-    draw() {
+    draw(features) {
       const t = this.getTime();
       const cw = this.canvas.width;
       const ch = this.canvas.height;
@@ -293,7 +300,7 @@
         if (!ov.ready || !this.isActive(ov, t)) continue;
 
         if (ov.type === "text") {
-          this.drawTextOverlay(ov, t, cw, ch);
+          this.drawTextOverlay(ov, t, cw, ch, features);
           continue;
         }
 
@@ -308,12 +315,57 @@
         this.ctx.globalAlpha = ov.opacity;
         this.ctx.globalCompositeOperation = "source-over";
         this.ctx.translate(ov.x * cw, ov.y * ch);
-        this.ctx.rotate((ov.rotation * Math.PI) / 180);
+        const motion = this.getEffectState(ov, t, features);
+        this.ctx.globalAlpha *= motion.opacity;
+        this.ctx.translate(motion.x, motion.y);
+        this.ctx.rotate(((ov.rotation + motion.rotation) * Math.PI) / 180);
+        this.ctx.scale(motion.scale, motion.scale);
         try {
           this.ctx.drawImage(el, -size.w / 2, -size.h / 2, size.w, size.h);
         } catch (e) { /* frame not ready */ }
+        if (ov.speaker) this.drawSpeakerEffects(t, features, size, cw, ch);
         this.ctx.restore();
       }
+    }
+
+    drawSpeakerEffects(t, features, size, cw, ch) {
+      const ctx = this.ctx;
+      const level = clamp(((features && features.bass) || 0.25) * 0.75 + ((features && features.mid) || 0.2) * 0.25, 0.12, 1);
+      const radius = Math.max(size.w, size.h) * 0.58;
+      const cycle = (t * (0.75 + level * 0.5)) % 1;
+      ctx.save();
+      ctx.globalAlpha *= 0.58;
+      for (let i = 0; i < 3; i++) {
+        const p = (cycle + i / 3) % 1;
+        ctx.beginPath();
+        ctx.arc(size.w * 0.5, size.h * 0.52, radius * (0.35 + p * 1.6), -0.78, 0.78);
+        ctx.strokeStyle = i % 2 ? "#67e8f9" : "#ffd166";
+        ctx.lineWidth = Math.max(1, size.w * 0.018 * (1 - p));
+        ctx.globalAlpha = (1 - p) * 0.55;
+        ctx.stroke();
+      }
+      for (let i = 0; i < 7; i++) {
+        const p = (cycle * 0.8 + i / 7) % 1;
+        const angle = -0.72 + (i / 6) * 1.44;
+        const distance = radius * (0.45 + p * 1.7);
+        ctx.beginPath();
+        ctx.arc(size.w * 0.5 + Math.cos(angle) * distance, size.h * 0.52 + Math.sin(angle) * distance, Math.max(1, size.w * 0.025 * (1 - p)), 0, Math.PI * 2);
+        ctx.fillStyle = i % 2 ? "#67e8f9" : "#ffd166";
+        ctx.globalAlpha = (1 - p) * 0.85;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    addSpeaker() {
+      if (this.isExporting()) { this.toast("Stop the export before adding a speaker.", "info"); return; }
+      if (this.overlays.length >= MAX_OVERLAYS) { this.toast(`You can add up to ${MAX_OVERLAYS} clips.`, "info"); return; }
+      const id = `ov-${++this.seq}`;
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 260"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#282133"/><stop offset="1" stop-color="#090710"/></linearGradient></defs><rect x="10" y="8" width="160" height="244" rx="20" fill="url(#g)" stroke="#ffd166" stroke-width="5"/><circle cx="90" cy="82" r="35" fill="#17111f" stroke="#67e8f9" stroke-width="5"/><circle cx="90" cy="82" r="12" fill="#67e8f9"/><circle cx="90" cy="182" r="52" fill="#17111f" stroke="#ff7a59" stroke-width="7"/><circle cx="90" cy="182" r="19" fill="#ff7a59"/></svg>';
+      const url = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+      const ov = { id, name: "Reactive speaker", trackId: id, trackName: "Reactive speaker", type: "image", url, el: null, ready: false, naturalW: 180, naturalH: 260, duration: 0, start: 0, end: this.getDuration() || 0, full: true, x: 0.22 + Math.random() * 0.56, y: 0.24 + Math.random() * 0.52, scale: 0.65, rotation: 0, opacity: 1, fit: "contain", visible: true, thumb: "", speaker: true, motion: "none", motionAmount: 0.5 };
+      this.overlays.unshift(ov); this.selectedId = ov.id; this.loadMedia(ov); this.renderList(); this.buildTimeline(); this.updateEditor(); this.updateEditLayer();
+      this.toast("Speaker added at a random position. Drag it to arrange; add more speakers as needed.", "success");
     }
 
     consumeStageClick() {
@@ -479,7 +531,24 @@
       return { w: Math.max(finalPx, maxW * fit + pad * 2), h: rows.length * lineH + pad * 2, px: finalPx };
     }
 
-    drawTextOverlay(ov, t, cw, ch) {
+    getEffectState(ov, t, features) {
+      const state = { scale: 1, rotation: 0, x: 0, y: 0, opacity: 1 };
+      const audioEnergy = clamp((features && (features.bass * 0.65 + features.mid * 0.35)) || 0.35, 0.12, 1);
+      const effects = (ov.effects || []).slice();
+      if (ov.motion && ov.motion !== "none") effects.push({ type: ov.motion, amount: ov.motionAmount == null ? 0.5 : ov.motionAmount, opacity: 1, start: ov.start, end: ov.end, _legacy: true });
+      effects.forEach((effect, index) => {
+        if (t < effect.start || t > effect.end) return;
+        const amount = clamp(Number(effect.amount) || 0, 0, 1) * clamp(Number(effect.opacity == null ? 1 : effect.opacity), 0, 1);
+        const phase = (t - effect.start) * (effect.type === "vibrate" ? 32 : 2.4) + index * 0.61;
+        if (effect.type === "zoom") state.scale *= 1 + Math.sin(phase) * amount * 0.16 * audioEnergy;
+        if (effect.type === "vibrate") { state.x += Math.sin(phase) * amount * 8 * audioEnergy; state.y += Math.cos(phase * 1.37) * amount * 6 * audioEnergy; }
+        if (effect.type === "rotate") state.rotation += Math.sin(phase) * amount * 12 * audioEnergy;
+        if (effect.type === "pulse") state.opacity *= 1 - amount * (0.5 + 0.5 * Math.sin(phase));
+      });
+      return state;
+    }
+
+    drawTextOverlay(ov, t, cw, ch, features) {
       const rows = this.buildTextRows(ov, t);
       if (!rows.length) return;
 
@@ -491,12 +560,14 @@
       const weight = font.weight;
       const align = ov.align || "center";
       const color = ov.color || "#ffffff";
+      const motion = this.getEffectState(ov, t, features);
 
       ctx.save();
       ctx.globalCompositeOperation = "source-over";
       ctx.translate(ov.x * cw, ov.y * ch);
-      ctx.rotate((ov.rotation * Math.PI) / 180);
-      ctx.scale(ov.scale, ov.scale);
+      ctx.translate(motion.x, motion.y);
+      ctx.rotate(((ov.rotation + motion.rotation) * Math.PI) / 180);
+      ctx.scale(ov.scale * motion.scale, ov.scale * motion.scale);
       ctx.font = `${weight} ${px}px ${family}`;
       ctx.textBaseline = "middle";
       if ("letterSpacing" in ctx) ctx.letterSpacing = `${ov.letterSpacing || 0}px`;
@@ -549,7 +620,7 @@
         const y = -blockH / 2 + lineH * (index + 0.5) + dy;
 
         ctx.save();
-        ctx.globalAlpha = clamp01(ov.opacity) * alpha;
+        ctx.globalAlpha = clamp01(ov.opacity) * motion.opacity * alpha;
 
         if (ov.animation === "wordpop" && !row.secondary && !paused) {
           this.paintWords(ctx, text, anchorX, y, px, color, ov, elapsed, index);
@@ -1024,6 +1095,8 @@
         if (key === "id" || key === "el" || key.charAt(0) === "_") return;
         snapshot[key] = key === "lines" && ov.lines
           ? ov.lines.map((line) => ({ ...line }))
+          : key === "effects" && ov.effects
+            ? ov.effects.map((effect) => ({ ...effect }))
           : ov[key];
       });
       if (!snapshot.trackId) snapshot.trackId = ov.id || snapshot.id;
@@ -1314,6 +1387,12 @@
       this.dom.ovEditorName.textContent = ov.name;
       this.dom.ovEditorType.textContent = TYPE_LABELS[ov.type] || "Overlay";
       this.updateTextEditor(ov);
+      const isMotionImage = ov.type === "image" && !ov.speaker;
+      this.dom.ovMotionRow.classList.toggle("hidden", !isMotionImage);
+      this.dom.ovMotion.value = ov.motion || "none";
+      this.dom.ovMotionAmount.value = String(ov.motionAmount == null ? 0.5 : ov.motionAmount);
+      this.dom.ovMotionAmountValue.textContent = `${Math.round((ov.motionAmount == null ? 0.5 : ov.motionAmount) * 100)}%`;
+      this.renderEffects(ov);
       this.dom.ovFull.checked = ov.full;
 
       const duration = Math.max(0, this.getDuration());
@@ -1382,6 +1461,54 @@
       this.dom.ovScaleValue.textContent = `${Math.round(ov.scale * 100)}%`;
       this.dom.ovRotation.value = String(ov.rotation);
       this.dom.ovRotationValue.textContent = `${Math.round(ov.rotation)}°`;
+    }
+
+    renderEffects(ov) {
+      const effects = ov.effects || [];
+      this.dom.ovEffectsList.innerHTML = effects.length ? effects.map((effect, index) => `
+        <div class="ov-effect" data-effect-index="${index}">
+          <div class="ov-effect-top"><select class="select-input" data-effect-field="type" aria-label="Animation effect">
+            <option value="zoom" ${effect.type === "zoom" ? "selected" : ""}>Zoom</option><option value="vibrate" ${effect.type === "vibrate" ? "selected" : ""}>Vibration</option><option value="rotate" ${effect.type === "rotate" ? "selected" : ""}>Rotation</option><option value="pulse" ${effect.type === "pulse" ? "selected" : ""}>Opacity pulse</option>
+          </select><button class="ov-mini danger" type="button" data-effect-remove aria-label="Remove animation effect">×</button></div>
+          <label class="range-row"><span>Strength <b>${Math.round((effect.amount || 0) * 100)}%</b></span><input class="range" data-effect-field="amount" type="range" min="0" max="1" step="0.01" value="${effect.amount || 0}" /></label>
+          <label class="range-row"><span>Effect opacity <b>${Math.round((effect.opacity == null ? 1 : effect.opacity) * 100)}%</b></span><input class="range" data-effect-field="opacity" type="range" min="0" max="1" step="0.01" value="${effect.opacity == null ? 1 : effect.opacity}" /></label>
+          <div class="ov-effect-times"><label>From (s)<input class="num-input" data-effect-field="start" type="number" min="0" step="0.1" value="${Number(effect.start || 0).toFixed(1)}" /></label><label>To (s)<input class="num-input" data-effect-field="end" type="number" min="0" step="0.1" value="${Number(effect.end || 0).toFixed(1)}" /></label></div>
+        </div>`).join("") : '<div class="ov-effects-empty">No animation layers yet.</div>';
+    }
+
+    addEffect() {
+      const ov = this.getSelected();
+      if (!ov) return;
+      if (!ov.effects) ov.effects = [];
+      ov.effects.push({ type: "zoom", amount: 0.5, opacity: 1, start: ov.start, end: ov.end });
+      this.renderEffects(ov);
+    }
+
+    updateEffectFromControl(event) {
+      const control = event.target.closest("[data-effect-field]");
+      const ov = this.getSelected();
+      const row = control && control.closest("[data-effect-index]");
+      if (!control || !ov || !row) return;
+      const effect = ov.effects && ov.effects[Number(row.dataset.effectIndex)];
+      if (!effect) return;
+      const field = control.dataset.effectField;
+      if (field === "type") effect.type = control.value;
+      else {
+        const value = parseFloat(control.value);
+        if (!isFinite(value)) return;
+        effect[field] = field === "start" || field === "end"
+          ? roundTime(clamp(value, 0, this.getDuration()))
+          : clamp(value, 0, 1);
+        if (field === "start" && effect.start > effect.end) effect.end = effect.start;
+        if (field === "end" && effect.end < effect.start) effect.start = effect.end;
+      }
+      const label = control.closest("label")?.querySelector("b");
+      if (label && (field === "amount" || field === "opacity")) label.textContent = `${Math.round(effect[field] * 100)}%`;
+      if (field === "start" || field === "end") {
+        const timeInputs = row.querySelectorAll(".ov-effect-times input");
+        if (timeInputs[0] !== control) timeInputs[0].value = effect.start.toFixed(1);
+        if (timeInputs[1] !== control) timeInputs[1].value = effect.end.toFixed(1);
+      }
     }
 
     applyTimes() {
@@ -1814,6 +1941,19 @@
       window.addEventListener("keydown", this._onKeyDown);
       this.dom.addOverlayBtn.addEventListener("click", () => this.dom.overlayInput.click());
       this.dom.addTextBtn.addEventListener("click", () => this.addText());
+      this.dom.addSpeakerBtn.addEventListener("click", () => this.addSpeaker());
+      this.dom.ovAddEffect.addEventListener("click", () => this.addEffect());
+      this.dom.ovEffectsList.addEventListener("input", (event) => this.updateEffectFromControl(event));
+      this.dom.ovEffectsList.addEventListener("change", (event) => this.updateEffectFromControl(event));
+      this.dom.ovEffectsList.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-effect-remove]");
+        if (!button) return;
+        const ov = this.getSelected();
+        const row = button.closest("[data-effect-index]");
+        if (!ov || !row) return;
+        ov.effects.splice(Number(row.dataset.effectIndex), 1);
+        this.renderEffects(ov);
+      });
       this.dom.overlayInput.addEventListener("change", () => {
         this.loadFiles(this.dom.overlayInput.files);
       });
@@ -2028,6 +2168,18 @@
         ov.rotation = clamp(parseFloat(this.dom.ovRotation.value) || 0, -180, 180);
         this.dom.ovRotationValue.textContent = `${Math.round(ov.rotation)}°`;
         this.updateEditLayer();
+      });
+
+      this.dom.ovMotion.addEventListener("change", () => {
+        const ov = this.getSelected();
+        if (!ov || ov.type !== "image" || ov.speaker) return;
+        ov.motion = this.dom.ovMotion.value;
+      });
+      this.dom.ovMotionAmount.addEventListener("input", () => {
+        const ov = this.getSelected();
+        if (!ov || ov.type !== "image" || ov.speaker) return;
+        ov.motionAmount = clamp(parseFloat(this.dom.ovMotionAmount.value) || 0, 0, 1);
+        this.dom.ovMotionAmountValue.textContent = `${Math.round(ov.motionAmount * 100)}%`;
       });
 
       this.dom.ovReset.addEventListener("click", () => {

@@ -1090,7 +1090,7 @@
     viz.draw(now, f, dt);
     if (overlays) {
       overlays.update(now);
-      overlays.draw();
+      overlays.draw(f);
     }
     updateMeters(f);
     if (state.isExporting) updateExportProgress();

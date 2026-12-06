@@ -1291,8 +1291,24 @@ body.ov-dragging { user-select: none; -webkit-user-select: none; }
 .add-overlay-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .add-overlay-btn:hover { border-color: var(--accent); color: #fff; background: var(--accent-soft); }
 
-.add-overlay-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.add-overlay-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .add-overlay-row .add-overlay-btn { padding: 8px 6px; }
+.ov-motion-row { display: grid; gap: 6px; margin: 4px 0 8px; }
+.ov-motion-row > label:first-child { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-dim); font-size: 9.5px; }
+.ov-motion-row .range-row { margin: 0; }
+.ov-effects-panel { margin: 7px 0; padding: 8px; border: 1px solid var(--border); border-radius: 9px; background: rgba(0, 0, 0, 0.14); }
+.ov-effects-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ov-effects-head strong { font-size: 9.5px; color: var(--text-soft); }
+.ov-effects-head .ghost-btn { padding: 5px 8px; font-size: 8.5px; }
+.ov-effects-hint, .ov-effects-empty { margin: 5px 0; color: var(--text-dim); font-size: 8.5px; }
+.ov-effects-list { display: grid; gap: 6px; }
+.ov-effect { padding: 7px; border-radius: 7px; background: rgba(255, 255, 255, 0.035); }
+.ov-effect-top { display: flex; align-items: center; gap: 6px; }
+.ov-effect-top select { flex: 1; min-width: 0; }
+.ov-effect .range-row { margin-top: 7px; gap: 4px; }
+.ov-effect .range-row > span { font-size: 8.5px; }
+.ov-effect-times { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 7px; }
+.ov-effect-times label { display: grid; gap: 3px; color: var(--text-dim); font-size: 8px; }
 
 .overlay-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; max-height: 188px; overflow-y: auto; }
 .overlay-empty { padding: 9px 4px 3px; font-size: 9.5px; line-height: 1.5; color: var(--text-dim); text-align: center; }
